@@ -28,16 +28,19 @@ class PlanController extends Controller
                     'plan_type' => $plan->plan_type,
                     'tool' => $plan->tool,
                     'price' => $plan->price,
+                    'yearly_price' => $plan->yearly_price,
                     'currency' => $plan->currency,
                     'features' => $plan->featureList(),
                     'is_active' => $plan->is_active,
                     'has_custom_domain' => $plan->has_custom_domain,
                     'has_analytics' => $plan->has_analytics,
                     'has_white_label' => $plan->has_white_label,
+                    'has_all_tools' => $plan->has_all_tools,
                     'position' => $plan->position,
                     'max_links' => $plan->max_links,
                     'max_restaurants' => $plan->max_restaurants,
                     'duration_days' => $plan->duration_days,
+                    'trial_days' => $plan->trial_days,
                     'purchases_count' => $plan->purchases_count,
                 ])
                 ->all(),
@@ -108,6 +111,7 @@ class PlanController extends Controller
                 Rule::requiredIf(fn (): bool => $request->input('plan_type') === 'tool'),
             ],
             'price' => ['required', 'numeric', 'min:0', 'max:99999'],
+            'yearly_price' => ['nullable', 'numeric', 'min:0', 'max:99999'],
             'currency' => ['required', 'string', 'size:3'],
             'features' => ['nullable', 'array'],
             'features.*' => ['string', 'max:100'],
@@ -115,18 +119,22 @@ class PlanController extends Controller
             'has_custom_domain' => ['boolean'],
             'has_analytics' => ['boolean'],
             'has_white_label' => ['boolean'],
+            'has_all_tools' => ['boolean'],
             'position' => ['integer', 'min:0', 'max:1000'],
             'max_links' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'max_restaurants' => ['nullable', 'integer', 'min:1', 'max:1000'],
             'duration_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'trial_days' => ['nullable', 'integer', 'min:1', 'max:90'],
         ]);
 
         $data['currency'] = strtoupper($data['currency']);
         $data['tool'] = $data['plan_type'] === 'tool' ? ($data['tool'] ?? null) : null;
         $data['features'] = array_values(array_filter($data['features'] ?? []));
+        $data['yearly_price'] = $data['yearly_price'] ?? null;
         $data['max_links'] = $data['max_links'] ?? null;
         $data['max_restaurants'] = $data['max_restaurants'] ?? null;
         $data['duration_days'] = $data['duration_days'] ?? null;
+        $data['trial_days'] = $data['trial_days'] ?? null;
 
         return $data;
     }

@@ -19,7 +19,9 @@ class PlanFactory extends Factory
     {
         $type = fake()->randomElement(['free', 'pro', 'premium']);
 
-        $prices = ['free' => '0', 'pro' => '9.99', 'premium' => '19.99'];
+        $names = ['free' => 'Starter', 'pro' => 'Plus', 'premium' => 'Pro'];
+        $prices = ['free' => '0', 'pro' => '7.99', 'premium' => '16.99'];
+        $yearlyPrices = ['free' => null, 'pro' => '79.99', 'premium' => '169.99'];
 
         $features = [
             'free' => ['basic links', 'click tracking'],
@@ -28,19 +30,23 @@ class PlanFactory extends Factory
         ];
 
         return [
-            'name' => ucfirst($type),
+            'name' => $names[$type],
             'plan_type' => $type,
             'tool' => null,
             'price' => $prices[$type],
+            'yearly_price' => $yearlyPrices[$type],
             'currency' => 'USD',
             'features' => $features[$type],
             'is_active' => true,
             'has_custom_domain' => $type !== 'free',
             'has_analytics' => $type !== 'free',
             'has_white_label' => $type !== 'free',
+            'has_all_tools' => false,
             'position' => array_search($type, ['free', 'pro', 'premium'], true) ?: 0,
-            'max_restaurants' => $type === 'free' ? 1 : null,
+            'max_links' => $type === 'free' ? 5 : null,
+            'max_restaurants' => $type === 'free' ? 1 : ($type === 'pro' ? 3 : null),
             'duration_days' => $type === 'free' ? null : 30,
+            'trial_days' => $type === 'free' ? null : 7,
         ];
     }
 

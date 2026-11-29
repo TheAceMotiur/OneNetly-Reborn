@@ -3,14 +3,18 @@ import { Form, Head } from '@inertiajs/vue3';
 import TextLink from '@/components/TextLink.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { translate, useI18n } from '@/lib/i18n';
 import { logout } from '@/routes';
 import { send } from '@/routes/verification';
 
+const { t } = useI18n();
+
 defineOptions({
     layout: {
-        title: 'Email verification',
-        description:
+        title: translate('Email verification'),
+        description: translate(
             'Please verify your email address by clicking on the link we just emailed to you.',
+        ),
     },
 });
 
@@ -20,14 +24,17 @@ defineProps<{
 </script>
 
 <template>
-    <Head title="Email verification" />
+    <Head :title="t('Email verification')" />
 
     <div
         v-if="status === 'verification-link-sent'"
         class="mb-4 text-center text-sm font-medium text-green-600"
     >
-        A new verification link has been sent to the email address you provided
-        during registration.
+        {{
+            t(
+                'A new verification link has been sent to the email address you provided during registration.',
+            )
+        }}
     </div>
 
     <Form
@@ -37,11 +44,11 @@ defineProps<{
     >
         <Button :disabled="processing" variant="secondary">
             <Spinner v-if="processing" />
-            Resend verification email
+            {{ t('Resend verification email') }}
         </Button>
 
         <TextLink :href="logout()" as="button" class="mx-auto block text-sm">
-            Log out
+            {{ t('Log out') }}
         </TextLink>
     </Form>
 </template>

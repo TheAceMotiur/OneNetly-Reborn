@@ -10,6 +10,9 @@ defineProps<{
         plan_name: string;
         plan_type: string;
         amount: string;
+        discount: string | null;
+        cycle: string;
+        is_trial: boolean;
         status: string;
         status_class: string;
         transaction_id: string | null;
@@ -59,10 +62,24 @@ defineOptions({
                         <td class="px-4 py-3 font-medium">
                             {{ purchase.plan_name }}
                             <p class="text-xs text-muted-foreground">
-                                {{ purchase.plan_type }}
+                                {{ purchase.plan_type }} · {{ purchase.cycle }}
                             </p>
                         </td>
-                        <td class="px-4 py-3">{{ purchase.amount }}</td>
+                        <td class="px-4 py-3">
+                            {{ purchase.amount }}
+                            <p
+                                v-if="purchase.discount"
+                                class="text-xs text-emerald-600"
+                            >
+                                saved {{ purchase.discount }}
+                            </p>
+                            <p
+                                v-else-if="purchase.is_trial"
+                                class="text-xs text-indigo-600"
+                            >
+                                Free trial
+                            </p>
+                        </td>
                         <td class="px-4 py-3">
                             <span :class="purchase.status_class" class="font-medium">
                                 {{ purchase.status }}

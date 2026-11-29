@@ -151,7 +151,7 @@ async function copyLink(resume: ResumePayload): Promise<void> {
             class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
         >
             <p>
-                Free plan: a small “Made with” credit is printed at the bottom
+                Starter plan: a small “Made with” credit is printed at the bottom
                 of every resume. Paid plans remove it.
             </p>
             <Button variant="outline" size="sm" as-child>

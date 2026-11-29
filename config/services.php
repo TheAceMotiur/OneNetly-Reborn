@@ -29,7 +29,9 @@ return [
     ],
 
     'paypal' => [
+        'email' => env('PAYPAL_EMAIL'),
         'me_username' => env('PAYPAL_ME_USERNAME'),
+        'ipn_verify_url' => env('PAYPAL_IPN_VERIFY_URL', 'https://ipnpb.paypal.com/cgi-bin/webscr'),
     ],
 
     'textbee' => [

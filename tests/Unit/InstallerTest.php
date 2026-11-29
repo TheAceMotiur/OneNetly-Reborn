@@ -105,6 +105,44 @@ it('lists the install steps in execution order', function (): void {
     ]);
 });
 
+it('turns maintenance mode off even when the application cannot boot', function (): void {
+    mkdir($this->basePath.'/storage/framework', 0777, true);
+    file_put_contents($this->basePath.'/storage/framework/down', '{"status":503}');
+    file_put_contents($this->basePath.'/storage/framework/maintenance.php', '<?php return;');
+
+    $installer = new Installer($this->basePath);
+
+    expect($installer->status()['maintenance'])->toBeTrue();
+
+    $installer->cancelMaintenance();
+
+    expect(is_file($this->basePath.'/storage/framework/down'))->toBeFalse()
+        ->and(is_file($this->basePath.'/storage/framework/maintenance.php'))->toBeFalse()
+        ->and($installer->status()['maintenance'])->toBeFalse();
+});
+
+it('backs up an sqlite database and the env file', function (): void {
+    $database = $this->basePath.'/database.sqlite';
+    file_put_contents($database, 'sqlite-bytes');
+
+    (new EnvFile($this->basePath.'/.env'))->set([
+        'APP_KEY' => 'base64:'.str_repeat('d', 44),
+        'DB_CONNECTION' => 'sqlite',
+        'DB_DATABASE' => $database,
+    ]);
+
+    $installer = new Installer($this->basePath);
+    $result = $installer->run(Installer::MODE_UPDATE, 'backup');
+
+    $dumps = glob($this->basePath.'/storage/backups/database-*.sqlite') ?: [];
+    $envCopies = glob($this->basePath.'/storage/backups/env-*.bak') ?: [];
+
+    expect($result['message'])->toContain('Backup finished')
+        ->and($dumps)->toHaveCount(1)
+        ->and(file_get_contents($dumps[0]))->toBe('sqlite-bytes')
+        ->and($envCopies)->toHaveCount(1);
+});
+
 function installerRemoveDirectory(string $path): void
 {
     if (! is_dir($path)) {

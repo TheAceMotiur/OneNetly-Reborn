@@ -13,11 +13,23 @@ type SettingsValues = {
     support_email: string | null;
     footer_text: string | null;
     meta_description: string | null;
+    legal_name: string | null;
+    legal_address: string | null;
+    legal_phone: string | null;
+    commercial_registration: string | null;
+    ecommerce_license: string | null;
+    default_locale: string;
+    language_arabic_enabled: boolean;
+    language_bengali_enabled: boolean;
+    language_spanish_enabled: boolean;
     payments_enabled: boolean;
+    paypal_email: string | null;
     paypal_me_username: string | null;
     payment_note: string | null;
     custom_domains_enabled: boolean;
     analytics_enabled: boolean;
+    adsense_enabled: boolean;
+    adsense_client: string | null;
     mail_host: string | null;
     mail_port: number | null;
     mail_encryption: string;
@@ -75,11 +87,29 @@ const form = useForm({
     support_email: props.settings.support_email ?? '',
     footer_text: props.settings.footer_text ?? '',
     meta_description: props.settings.meta_description ?? '',
+    legal_name: props.settings.legal_name ?? '',
+    legal_address: props.settings.legal_address ?? '',
+    legal_phone: props.settings.legal_phone ?? '',
+    commercial_registration: props.settings.commercial_registration ?? '',
+    ecommerce_license: props.settings.ecommerce_license ?? '',
+    default_locale: props.settings.default_locale ?? 'en',
+    language_arabic_enabled: Boolean(
+        props.settings.language_arabic_enabled,
+    ),
+    language_bengali_enabled: Boolean(
+        props.settings.language_bengali_enabled,
+    ),
+    language_spanish_enabled: Boolean(
+        props.settings.language_spanish_enabled,
+    ),
     payments_enabled: Boolean(props.settings.payments_enabled),
+    paypal_email: props.settings.paypal_email ?? '',
     paypal_me_username: props.settings.paypal_me_username ?? '',
     payment_note: props.settings.payment_note ?? '',
     custom_domains_enabled: Boolean(props.settings.custom_domains_enabled),
     analytics_enabled: Boolean(props.settings.analytics_enabled),
+    adsense_enabled: Boolean(props.settings.adsense_enabled),
+    adsense_client: props.settings.adsense_client ?? '',
     mail_host: props.settings.mail_host ?? '',
     mail_port: props.settings.mail_port ?? 587,
     mail_encryption: props.settings.mail_encryption,
@@ -193,6 +223,96 @@ function save(): void {
             <Card>
                 <CardHeader>
                     <CardTitle class="text-base">
+                        {{ props.groups.legal.label }}
+                    </CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        {{ props.groups.legal.description }}
+                    </p>
+                </CardHeader>
+                <CardContent class="space-y-5">
+                    <div class="grid gap-2">
+                        <Label for="legal_name">Registered business name</Label>
+                        <Input
+                            id="legal_name"
+                            v-model="form.legal_name"
+                            placeholder="OneNetly Trading LLC"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            The seller named on the Terms, Privacy and Refund
+                            pages. Leave blank to use the site name.
+                        </p>
+                        <InputError :message="form.errors.legal_name" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="legal_address">Registered address</Label>
+                        <textarea
+                            id="legal_address"
+                            v-model="form.legal_address"
+                            rows="3"
+                            placeholder="Street, building, city, country"
+                            class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Full postal address of the seller. Qatar e-commerce
+                            rules require it to be published.
+                        </p>
+                        <InputError :message="form.errors.legal_address" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="legal_phone">Customer service phone</Label>
+                        <Input
+                            id="legal_phone"
+                            v-model="form.legal_phone"
+                            placeholder="+974 4000 0000"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            A number customers can call, including the country
+                            code.
+                        </p>
+                        <InputError :message="form.errors.legal_phone" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="commercial_registration">
+                            Commercial registration number
+                        </Label>
+                        <Input
+                            id="commercial_registration"
+                            v-model="form.commercial_registration"
+                            placeholder="CR number"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Your Qatar commercial registration number, once
+                            registered with MOCI.
+                        </p>
+                        <InputError
+                            :message="form.errors.commercial_registration"
+                        />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="ecommerce_license">
+                            E-commerce licence number
+                        </Label>
+                        <Input
+                            id="ecommerce_license"
+                            v-model="form.ecommerce_license"
+                            placeholder="E-commerce licence number"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Required on the website under Ministerial Decision
+                            25 of 2026 once the licence is issued.
+                        </p>
+                        <InputError :message="form.errors.ecommerce_license" />
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle class="text-base">
                         {{ props.groups.payments.label }}
                     </CardTitle>
                     <p class="text-sm text-muted-foreground">
@@ -219,6 +339,22 @@ function save(): void {
                     <InputError :message="form.errors.payments_enabled" />
 
                     <div class="grid gap-2">
+                        <Label for="paypal_email">PayPal email</Label>
+                        <Input
+                            id="paypal_email"
+                            v-model="form.paypal_email"
+                            type="email"
+                            placeholder="you@example.com"
+                            autocomplete="off"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            The personal PayPal address that receives every plan
+                            payment. Leave blank to use the environment value.
+                        </p>
+                        <InputError :message="form.errors.paypal_email" />
+                    </div>
+
+                    <div class="grid gap-2">
                         <Label for="paypal_me_username">PayPal.me username</Label>
                         <Input
                             id="paypal_me_username"
@@ -227,8 +363,8 @@ function save(): void {
                             autocomplete="off"
                         />
                         <p class="text-sm text-muted-foreground">
-                            Personal PayPal username used for PayPal.me checkout
-                            links. Leave blank to use the environment value.
+                            Optional fallback. Used only when no PayPal email is
+                            set.
                         </p>
                         <InputError :message="form.errors.paypal_me_username" />
                     </div>
@@ -306,6 +442,142 @@ function save(): void {
                         </span>
                     </label>
                     <InputError :message="form.errors.analytics_enabled" />
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle class="text-base">
+                        {{ props.groups.ads.label }}
+                    </CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        {{ props.groups.ads.description }}
+                    </p>
+                </CardHeader>
+                <CardContent class="space-y-5">
+                    <label class="flex items-start gap-3 rounded-lg border p-4">
+                        <input
+                            v-model="form.adsense_enabled"
+                            type="checkbox"
+                            class="mt-0.5 size-4 rounded border-input"
+                        />
+                        <span class="space-y-1">
+                            <span class="block text-sm font-medium">
+                                Enable Auto ads
+                            </span>
+                            <span class="block text-sm text-muted-foreground">
+                                Adds Google AdSense Auto ads to the site.
+                                Subscribers and their public pages never load
+                                ads.
+                            </span>
+                        </span>
+                    </label>
+                    <InputError :message="form.errors.adsense_enabled" />
+
+                    <div class="grid gap-2">
+                        <Label for="adsense_client">Publisher ID</Label>
+                        <Input
+                            id="adsense_client"
+                            v-model="form.adsense_client"
+                            placeholder="ca-pub-1234567890123456"
+                            autocomplete="off"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            From AdSense → Account → Settings. You can paste the
+                            whole script tag; only the ca-pub ID is used. Auto
+                            ads need no ad units, and Google starts placing them
+                            after it reviews the site.
+                        </p>
+                        <InputError :message="form.errors.adsense_client" />
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle class="text-base">
+                        {{ props.groups.languages.label }}
+                    </CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        {{ props.groups.languages.description }}
+                    </p>
+                </CardHeader>
+                <CardContent class="space-y-4">
+                    <div class="grid gap-2">
+                        <Label for="default_locale">Default language</Label>
+                        <select
+                            id="default_locale"
+                            v-model="form.default_locale"
+                            class="h-9 w-full max-w-xs rounded-md border border-input bg-transparent px-3 text-sm"
+                        >
+                            <option value="en">English</option>
+                            <option value="ar">العربية</option>
+                            <option value="bn">বাংলা</option>
+                            <option value="es">Español</option>
+                        </select>
+                        <p class="text-sm text-muted-foreground">
+                            Shows to visitors who have not picked a language. A
+                            disabled language falls back to English.
+                        </p>
+                        <InputError :message="form.errors.default_locale" />
+                    </div>
+
+                    <p class="rounded-lg bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+                        English is always available because it is the fallback
+                        for any missing translation, including the admin screens.
+                    </p>
+
+                    <label class="flex items-start gap-3 rounded-lg border p-4">
+                        <input
+                            v-model="form.language_arabic_enabled"
+                            type="checkbox"
+                            class="mt-0.5 size-4 rounded border-input"
+                        />
+                        <span class="space-y-1">
+                            <span class="block text-sm font-medium">
+                                Offer Arabic (العربية)
+                            </span>
+                            <span class="block text-sm text-muted-foreground">
+                                Adds Arabic to the language switcher and renders
+                                those pages right to left.
+                            </span>
+                        </span>
+                    </label>
+                    <InputError :message="form.errors.language_arabic_enabled" />
+
+                    <label class="flex items-start gap-3 rounded-lg border p-4">
+                        <input
+                            v-model="form.language_bengali_enabled"
+                            type="checkbox"
+                            class="mt-0.5 size-4 rounded border-input"
+                        />
+                        <span class="space-y-1">
+                            <span class="block text-sm font-medium">
+                                Offer Bengali (বাংলা)
+                            </span>
+                            <span class="block text-sm text-muted-foreground">
+                                Adds Bengali to the language switcher.
+                            </span>
+                        </span>
+                    </label>
+                    <InputError :message="form.errors.language_bengali_enabled" />
+
+                    <label class="flex items-start gap-3 rounded-lg border p-4">
+                        <input
+                            v-model="form.language_spanish_enabled"
+                            type="checkbox"
+                            class="mt-0.5 size-4 rounded border-input"
+                        />
+                        <span class="space-y-1">
+                            <span class="block text-sm font-medium">
+                                Offer Spanish (Español)
+                            </span>
+                            <span class="block text-sm text-muted-foreground">
+                                Adds Spanish to the language switcher.
+                            </span>
+                        </span>
+                    </label>
+                    <InputError :message="form.errors.language_spanish_enabled" />
                 </CardContent>
             </Card>
 

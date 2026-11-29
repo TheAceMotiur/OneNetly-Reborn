@@ -56,6 +56,7 @@ class PublicMenuController extends Controller
                 'table' => $table !== '' ? $table : null,
                 'seo_title' => $profile->meta_title ?: $profile->restaurantName(),
                 'show_branding' => ! $profile->user->canRemoveBranding(),
+                'show_ads' => ! $profile->user->hasActiveSubscription(),
             ],
             'reviews' => $approvedReviews->map(fn ($review): array => [
                 'id' => $review->id,

@@ -14,16 +14,19 @@ use Illuminate\Support\Carbon;
  * @property string $plan_type
  * @property string|null $tool
  * @property string $price
+ * @property string|null $yearly_price
  * @property string $currency
  * @property array<int, string>|null $features
  * @property bool $is_active
  * @property bool $has_custom_domain
  * @property bool $has_analytics
  * @property bool $has_white_label
+ * @property bool $has_all_tools
  * @property int $position
  * @property int|null $max_links
  * @property int|null $max_restaurants
  * @property int|null $duration_days
+ * @property int|null $trial_days
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -57,16 +60,19 @@ class Plan extends Model
         'plan_type',
         'tool',
         'price',
+        'yearly_price',
         'currency',
         'features',
         'is_active',
         'has_custom_domain',
         'has_analytics',
         'has_white_label',
+        'has_all_tools',
         'position',
         'max_links',
         'max_restaurants',
         'duration_days',
+        'trial_days',
     ];
 
     /**
@@ -87,6 +93,60 @@ class Plan extends Model
         }
 
         return number_format((float) $this->price, 2).' '.$this->currency;
+    }
+
+    /** Determine whether the plan is the free entry tier. */
+    public function isFree(): bool
+    {
+        return (float) $this->price <= 0;
+    }
+
+    /** Determine whether the plan can be billed every twelve months. */
+    public function hasYearlyPrice(): bool
+    {
+        return $this->yearly_price !== null && (float) $this->yearly_price > 0;
+    }
+
+    /** Get the price of one billing period. */
+    public function priceFor(string $cycle): float
+    {
+        if ($cycle === 'yearly' && $this->hasYearlyPrice()) {
+            return (float) $this->yearly_price;
+        }
+
+        return (float) $this->price;
+    }
+
+    /** Get how many days one billing period grants. */
+    public function durationDaysFor(string $cycle): ?int
+    {
+        if (! $this->hasExpiry()) {
+            return null;
+        }
+
+        return $cycle === 'yearly' ? $this->duration_days * 12 : $this->duration_days;
+    }
+
+    /** The percentage saved by paying for a year up front. */
+    public function yearlySavingsPercent(): int
+    {
+        if (! $this->hasYearlyPrice() || $this->isFree()) {
+            return 0;
+        }
+
+        $fullYear = (float) $this->price * 12;
+
+        if ($fullYear <= 0) {
+            return 0;
+        }
+
+        return max(0, (int) round((1 - ((float) $this->yearly_price) / $fullYear) * 100));
+    }
+
+    /** Determine whether visitors can try the plan without paying. */
+    public function hasTrial(): bool
+    {
+        return ! $this->isFree() && $this->trial_days !== null && $this->trial_days > 0;
     }
 
     /** Get the automation tool this plan unlocks, if any. */
@@ -111,9 +171,9 @@ class Plan extends Model
     public function typeDisplayName(): string
     {
         return match ($this->plan_type) {
-            'free' => 'Free',
-            'pro' => 'Pro',
-            'premium' => 'Premium',
+            'free' => 'Starter',
+            'pro' => 'Plus',
+            'premium' => 'Pro',
             'tool' => $this->toolLabel() ?? 'Tool',
             'bundle' => 'All tools bundle',
             default => ucfirst($this->plan_type),
@@ -184,11 +244,13 @@ class Plan extends Model
             'has_custom_domain' => 'boolean',
             'has_analytics' => 'boolean',
             'has_white_label' => 'boolean',
+            'has_all_tools' => 'boolean',
             'features' => 'array',
             'position' => 'integer',
             'max_links' => 'integer',
             'max_restaurants' => 'integer',
             'duration_days' => 'integer',
+            'trial_days' => 'integer',
         ];
     }
 }

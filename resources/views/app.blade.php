@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}"  @class(['dark' => ($appearance ?? 'system') == 'dark'])>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ in_array(app()->getLocale(), ['ar', 'he', 'fa', 'ur'], true) ? 'rtl' : 'ltr' }}"  @class(['dark' => ($appearance ?? 'system') == 'dark'])>
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -70,6 +70,15 @@
 
             @if (($page['component'] ?? null) === 'bio/Password')
                 <meta name="robots" content="noindex, nofollow">
+            @endif
+
+            @if (\App\Support\AdSense::shouldDisplay($page ?? []))
+                {{-- Google AdSense Auto ads. Google places the ads; no ad units are needed. --}}
+                <script
+                    async
+                    src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ \App\Support\AdSense::clientId() }}"
+                    crossorigin="anonymous"
+                ></script>
             @endif
         </x-inertia::head>
     </head>

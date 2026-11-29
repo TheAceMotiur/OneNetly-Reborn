@@ -127,6 +127,7 @@ class AppServiceProvider extends ServiceProvider
                 'app.name' => $settings->get('site_name') ?: config('app.name'),
                 'mail.from.name' => $settings->get('mail_from_name') ?: config('mail.from.name'),
                 'mail.from.address' => $settings->get('mail_from_address') ?: config('mail.from.address'),
+                'services.paypal.email' => $settings->get('paypal_email') ?: config('services.paypal.email'),
                 'services.paypal.me_username' => $settings->get('paypal_me_username') ?: config('services.paypal.me_username'),
                 'services.textbee.api_key' => $settings->get('textbee_api_key') ?: config('services.textbee.api_key'),
                 'services.textbee.device_id' => $settings->get('textbee_device_id') ?: config('services.textbee.device_id'),

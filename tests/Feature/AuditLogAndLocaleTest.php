@@ -3,6 +3,7 @@
 use App\Models\AuditLog;
 use App\Models\Profile;
 use App\Models\User;
+use App\Services\SettingsService;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('team changes are recorded in the restaurant activity log', function () {
@@ -82,10 +83,10 @@ test('a user language preference is applied to the interface', function () {
 });
 
 test('a supported language query parameter applies for the session', function () {
-    $this->get(route('pricing.index', ['lang' => 'fr']))
-        ->assertInertia(fn (Assert $page) => $page->where('locale', 'fr'));
+    $this->get(route('pricing.index', ['lang' => 'bn']))
+        ->assertInertia(fn (Assert $page) => $page->where('locale', 'bn'));
 
-    expect(session('locale'))->toBe('fr');
+    expect(session('locale'))->toBe('bn');
 });
 
 test('an unsupported language query parameter is ignored', function () {
@@ -100,10 +101,59 @@ test('the profile settings page saves the language preference', function () {
         ->patch(route('profile.update'), [
             'name' => $user->name,
             'email' => $user->email,
-            'locale' => 'fr',
+            'locale' => 'ar',
         ])
         ->assertRedirect()
         ->assertSessionHasNoErrors();
 
-    expect($user->refresh()->locale)->toBe('fr');
+    expect($user->refresh()->locale)->toBe('ar');
+});
+
+test('the language switcher overrides a saved preference', function () {
+    $user = User::factory()->create(['locale' => 'en']);
+
+    $this->actingAs($user)
+        ->get(route('pricing.index', ['lang' => 'ar']))
+        ->assertInertia(fn (Assert $page) => $page->where('locale', 'ar'));
+
+    expect($user->refresh()->locale)->toBe('ar');
+});
+
+test('english, arabic, bengali and spanish are the interface languages', function () {
+    expect(array_keys((array) config('app.supported_locales')))
+        ->toBe(['en', 'ar', 'bn', 'es']);
+});
+
+test('admins choose which languages the interface offers', function () {
+    app(SettingsService::class)->setMany([
+        'default_locale' => 'bn',
+        'language_arabic_enabled' => false,
+        'language_spanish_enabled' => false,
+    ]);
+
+    $this->get(route('pricing.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('locale', 'bn')
+            ->where('locales', ['en' => 'English', 'bn' => 'বাংলা']));
+});
+
+test('a language the admin disabled cannot be requested', function () {
+    app(SettingsService::class)->set('language_arabic_enabled', false);
+
+    $this->get(route('pricing.index', ['lang' => 'ar']))
+        ->assertInertia(fn (Assert $page) => $page->where('locale', 'en'));
+
+    expect(session('locale'))->toBeNull();
+});
+
+test('arabic pages render from right to left', function () {
+    $this->get(route('pricing.index', ['lang' => 'ar']))
+        ->assertOk()
+        ->assertSee('dir="rtl"', false);
+});
+
+test('english pages render from left to right', function () {
+    $this->get(route('pricing.index', ['lang' => 'en']))
+        ->assertOk()
+        ->assertSee('dir="ltr"', false);
 });

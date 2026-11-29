@@ -5,6 +5,7 @@ import {
     ExternalLink,
     LayoutDashboard,
     Package,
+    Percent,
     Receipt,
     Settings,
     Users,
@@ -57,6 +58,11 @@ const adminNavItems: NavItem[] = [
         title: 'Plans',
         href: adminPlansIndex(),
         icon: Package,
+    },
+    {
+        title: 'Coupons',
+        href: '/admin/coupons',
+        icon: Percent,
     },
     {
         title: 'Purchases',

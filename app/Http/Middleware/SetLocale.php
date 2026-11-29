@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
+use App\Support\Locales;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -9,25 +11,36 @@ use Symfony\Component\HttpFoundation\Response;
 class SetLocale
 {
     /**
-     * Apply the user's saved language, or a supported ?lang= override.
+     * Apply the language switcher's ?lang= choice, or the user's saved language.
      */
     public function handle(Request $request, Closure $next): Response
     {
-        /** @var array<string, string> $supported */
-        $supported = (array) config('app.supported_locales', ['en' => 'English']);
+        $supported = Locales::supported();
 
         $requested = $request->query('lang');
 
         if (is_string($requested) && array_key_exists($requested, $supported)) {
             $request->session()->put('locale', $requested);
+
+            $user = $request->user();
+
+            if ($user instanceof User && $user->locale !== $requested) {
+                $user->forceFill(['locale' => $requested])->saveQuietly();
+            }
         }
 
-        $locale = $request->user()?->locale
-            ?: $request->session()->get('locale')
-            ?: (string) config('app.locale');
+        $candidates = [
+            $request->user()?->locale,
+            $request->session()->get('locale'),
+            Locales::default(),
+        ];
 
-        if (is_string($locale) && array_key_exists($locale, $supported)) {
-            app()->setLocale($locale);
+        foreach ($candidates as $candidate) {
+            if (is_string($candidate) && array_key_exists($candidate, $supported)) {
+                app()->setLocale($candidate);
+
+                break;
+            }
         }
 
         return $next($request);

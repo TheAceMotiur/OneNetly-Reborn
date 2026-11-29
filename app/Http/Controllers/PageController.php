@@ -22,4 +22,12 @@ class PageController extends Controller
             'title' => 'Privacy Policy',
         ]);
     }
+
+    /** Show the Refund and Cancellation Policy page. */
+    public function refunds(): Response
+    {
+        return Inertia::render('refunds/Index', [
+            'title' => 'Refund and Cancellation Policy',
+        ]);
+    }
 }

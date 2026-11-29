@@ -13,9 +13,14 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $user_id
  * @property int $plan_id
+ * @property int|null $coupon_id
  * @property string|null $paypal_transaction_id
  * @property PurchaseStatus $status
  * @property float $amount
+ * @property float|null $list_amount
+ * @property float $discount_amount
+ * @property string $billing_cycle
+ * @property bool $is_trial
  * @property string $currency
  * @property string|null $payer_email
  * @property Carbon|null $payment_date
@@ -33,9 +38,14 @@ class Purchase extends Model
     protected $fillable = [
         'user_id',
         'plan_id',
+        'coupon_id',
         'paypal_transaction_id',
         'status',
         'amount',
+        'list_amount',
+        'discount_amount',
+        'billing_cycle',
+        'is_trial',
         'currency',
         'payer_email',
         'payment_date',
@@ -60,6 +70,16 @@ class Purchase extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(Plan::class);
+    }
+
+    /**
+     * The coupon that discounted this purchase, if any.
+     *
+     * @return BelongsTo<PlanCoupon, $this>
+     */
+    public function coupon(): BelongsTo
+    {
+        return $this->belongsTo(PlanCoupon::class, 'coupon_id');
     }
 
     /** Get the formatted amount for display. */
@@ -94,6 +114,16 @@ class Purchase extends Model
         return $this->status === PurchaseStatus::Completed && ! $this->isExpired();
     }
 
+    /** Describe the billing period this purchase covers. */
+    public function cycleLabel(): string
+    {
+        if ($this->is_trial) {
+            return __('Free trial');
+        }
+
+        return $this->billing_cycle === 'yearly' ? __('Yearly') : __('Monthly');
+    }
+
     /** Describe when the purchased access ends. */
     public function accessLabel(): string
     {
@@ -116,6 +146,10 @@ class Purchase extends Model
         return [
             'status' => PurchaseStatus::class,
             'amount' => 'float',
+            'list_amount' => 'float',
+            'discount_amount' => 'float',
+            'billing_cycle' => 'string',
+            'is_trial' => 'boolean',
             'payment_date' => 'datetime',
             'expires_at' => 'datetime',
             'reminder_sent_at' => 'datetime',

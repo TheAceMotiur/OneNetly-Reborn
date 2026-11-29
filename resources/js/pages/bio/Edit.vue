@@ -542,7 +542,7 @@ function submit(): void {
                                 </p>
                             </div>
                             <p v-else class="text-sm text-muted-foreground">
-                                Custom domains are available on Pro and Premium
+                                Custom domains are available on Plus and Pro
                                 plans.
                                 <a
                                     href="/pricing"

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Locales;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -42,13 +43,18 @@ class HandleInertiaRequests extends Middleware
                 'support_email' => setting('support_email'),
                 'footer_text' => setting('footer_text'),
                 'payment_note' => setting('payment_note'),
+                'legal_name' => setting('legal_name'),
+                'legal_address' => setting('legal_address'),
+                'legal_phone' => setting('legal_phone'),
+                'commercial_registration' => setting('commercial_registration'),
+                'ecommerce_license' => setting('ecommerce_license'),
             ],
             'auth' => [
                 'user' => $request->user(),
             ],
             'subscribedTools' => fn (): array => $request->user()?->availableTools() ?? [],
             'locale' => app()->getLocale(),
-            'locales' => (array) config('app.supported_locales', ['en' => 'English']),
+            'locales' => Locales::supported(),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

@@ -10,6 +10,9 @@ type AdminPurchase = {
     email: string | null;
     plan_name: string | null;
     amount: string;
+    discount: string | null;
+    cycle: string;
+    is_trial: boolean;
     status: string;
     transaction_id: string | null;
     created_at: string | null;
@@ -105,8 +108,21 @@ function save(purchase: AdminPurchase): void {
                                 {{ purchase.email }}
                             </p>
                         </td>
-                        <td class="px-4 py-3">{{ purchase.plan_name ?? '—' }}</td>
-                        <td class="px-4 py-3">{{ purchase.amount }}</td>
+                        <td class="px-4 py-3">
+                            {{ purchase.plan_name ?? '—' }}
+                            <p class="text-xs text-muted-foreground">
+                                {{ purchase.cycle }}
+                            </p>
+                        </td>
+                        <td class="px-4 py-3">
+                            {{ purchase.amount }}
+                            <p
+                                v-if="purchase.discount"
+                                class="text-xs text-emerald-600"
+                            >
+                                coupon −{{ purchase.discount }}
+                            </p>
+                        </td>
                         <td class="px-4 py-3 text-xs text-muted-foreground">
                             {{ purchase.created_at }}
                         </td>

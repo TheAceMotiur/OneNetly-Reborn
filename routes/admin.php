@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AnalyticsController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\PlanController;
+use App\Http\Controllers\Admin\PlanCouponController;
 use App\Http\Controllers\Admin\ProfileController;
 use App\Http\Controllers\Admin\PurchaseController;
 use App\Http\Controllers\Admin\SettingsController;
@@ -29,6 +30,11 @@ Route::middleware(['auth', 'verified', 'admin'])
         Route::post('plans', [PlanController::class, 'store'])->name('plans.store');
         Route::patch('plans/{plan}', [PlanController::class, 'update'])->name('plans.update');
         Route::delete('plans/{plan}', [PlanController::class, 'destroy'])->name('plans.destroy');
+
+        Route::get('coupons', [PlanCouponController::class, 'index'])->name('coupons.index');
+        Route::post('coupons', [PlanCouponController::class, 'store'])->name('coupons.store');
+        Route::patch('coupons/{coupon}', [PlanCouponController::class, 'update'])->name('coupons.update');
+        Route::delete('coupons/{coupon}', [PlanCouponController::class, 'destroy'])->name('coupons.destroy');
 
         Route::get('purchases', [PurchaseController::class, 'index'])->name('purchases.index');
         Route::patch('purchases/{purchase}', [PurchaseController::class, 'update'])->name('purchases.update');

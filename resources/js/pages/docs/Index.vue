@@ -2312,7 +2312,7 @@ app.post(
                             hostname. It requires both the platform-wide custom
                             domains setting and the
                             <code class="text-xs">has_custom_domain</code> plan
-                            feature (Pro and Premium).                             Point the domain's DNS at the server, enter it under
+                            feature (Plus and Pro).                             Point the domain's DNS at the server, enter it under
                             <strong>My page → Custom domain</strong>, and it is
                             normalised to lowercase. Publish the
                             <code class="text-xs">onenetly-verification=…</code>

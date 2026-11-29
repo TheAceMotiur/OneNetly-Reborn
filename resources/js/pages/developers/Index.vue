@@ -825,6 +825,9 @@ function revokeToken(token: ApiToken): void {
                         class="transition hover:text-foreground"
                         >Developers</Link
                     >
+                    <Link href="/refunds" class="transition hover:text-foreground"
+                        >Refunds</Link
+                    >
                     <Link href="/terms" class="transition hover:text-foreground"
                         >Terms</Link
                     >

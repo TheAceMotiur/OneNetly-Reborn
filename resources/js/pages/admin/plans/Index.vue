@@ -15,16 +15,19 @@ type AdminPlan = {
     plan_type: string;
     tool: string | null;
     price: string;
+    yearly_price: string | null;
     currency: string;
     features: string[];
     is_active: boolean;
     has_custom_domain: boolean;
     has_analytics: boolean;
     has_white_label: boolean;
+    has_all_tools: boolean;
     position: number;
     max_links: number | null;
     max_restaurants: number | null;
     duration_days: number | null;
+    trial_days: number | null;
     purchases_count: number;
 };
 
@@ -45,17 +48,20 @@ const form = reactive({
     name: '',
     plan_type: 'pro',
     tool: '',
-    price: '9.99',
+    price: '7.99',
+    yearly_price: '' as string | number,
     currency: 'USD',
     features: '',
     is_active: true,
     has_custom_domain: true,
     has_analytics: true,
     has_white_label: true,
+    has_all_tools: false,
     position: 0,
     max_links: '' as string | number,
     max_restaurants: '' as string | number,
     duration_days: '' as string | number,
+    trial_days: '' as string | number,
 });
 
 function reset(): void {
@@ -63,17 +69,20 @@ function reset(): void {
     form.name = '';
     form.plan_type = 'pro';
     form.tool = '';
-    form.price = '9.99';
+    form.price = '7.99';
+    form.yearly_price = '';
     form.currency = 'USD';
     form.features = '';
     form.is_active = true;
     form.has_custom_domain = true;
     form.has_analytics = true;
     form.has_white_label = true;
+    form.has_all_tools = false;
     form.position = 0;
     form.max_links = '';
     form.max_restaurants = '';
     form.duration_days = '';
+    form.trial_days = '';
 }
 
 function edit(plan: AdminPlan): void {
@@ -82,16 +91,19 @@ function edit(plan: AdminPlan): void {
     form.plan_type = plan.plan_type;
     form.tool = plan.tool ?? '';
     form.price = plan.price;
+    form.yearly_price = plan.yearly_price ?? '';
     form.currency = plan.currency;
     form.features = plan.features.join('\n');
     form.is_active = plan.is_active;
     form.has_custom_domain = plan.has_custom_domain;
     form.has_analytics = plan.has_analytics;
     form.has_white_label = plan.has_white_label;
+    form.has_all_tools = plan.has_all_tools;
     form.position = plan.position;
     form.max_links = plan.max_links ?? '';
     form.max_restaurants = plan.max_restaurants ?? '';
     form.duration_days = plan.duration_days ?? '';
+    form.trial_days = plan.trial_days ?? '';
 }
 
 function payload() {
@@ -100,6 +112,10 @@ function payload() {
         plan_type: form.plan_type,
         tool: form.plan_type === 'tool' ? form.tool : null,
         price: form.price,
+        yearly_price:
+            form.yearly_price === '' || form.yearly_price === null
+                ? null
+                : Number(form.yearly_price),
         currency: form.currency,
         features: form.features
             .split('\n')
@@ -112,6 +128,10 @@ function payload() {
             form.plan_type === 'tool' || form.plan_type === 'bundle'
                 ? false
                 : form.has_white_label,
+        has_all_tools:
+            form.plan_type === 'tool' || form.plan_type === 'bundle'
+                ? false
+                : form.has_all_tools,
         position: form.position,
         max_links:
             form.max_links === '' || form.max_links === null
@@ -125,6 +145,10 @@ function payload() {
             form.duration_days === '' || form.duration_days === null
                 ? null
                 : Number(form.duration_days),
+        trial_days:
+            form.trial_days === '' || form.trial_days === null
+                ? null
+                : Number(form.trial_days),
     };
 }
 
@@ -198,7 +222,19 @@ function remove(plan: AdminPlan): void {
                                 </p>
                             </td>
                             <td class="px-4 py-3">
-                                {{ Number(plan.price) > 0 ? `${plan.price} ${plan.currency}` : 'Free' }}
+                                <p class="font-medium">
+                                    {{
+                                        Number(plan.price) > 0
+                                            ? `${plan.price} ${plan.currency}`
+                                            : 'Free'
+                                    }}
+                                </p>
+                                <p
+                                    v-if="plan.yearly_price"
+                                    class="text-xs text-muted-foreground"
+                                >
+                                    {{ plan.yearly_price }} {{ plan.currency }} / year
+                                </p>
                             </td>
                             <td class="px-4 py-3">
                                 <div class="flex max-w-56 flex-wrap gap-1">
@@ -220,6 +256,9 @@ function remove(plan: AdminPlan): void {
                                         variant="secondary"
                                     >
                                         no branding
+                                    </Badge>
+                                    <Badge v-if="plan.has_all_tools" variant="secondary">
+                                        all tools
                                     </Badge>
                                     <span
                                         v-if="
@@ -366,6 +405,17 @@ function remove(plan: AdminPlan): void {
                             />
                         </div>
                         <div class="grid gap-2">
+                            <Label for="plan-yearly-price">Yearly price (blank = monthly only)</Label>
+                            <Input
+                                id="plan-yearly-price"
+                                v-model="form.yearly_price"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                placeholder="79.99"
+                            />
+                        </div>
+                        <div class="grid gap-2">
                             <Label for="plan-duration">Access duration in days (blank = lifetime)</Label>
                             <Input
                                 id="plan-duration"
@@ -374,6 +424,17 @@ function remove(plan: AdminPlan): void {
                                 min="1"
                                 max="3650"
                                 placeholder="Lifetime"
+                            />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="plan-trial">Free trial days (blank = no trial)</Label>
+                            <Input
+                                id="plan-trial"
+                                v-model="form.trial_days"
+                                type="number"
+                                min="1"
+                                max="90"
+                                placeholder="7"
                             />
                         </div>
                         <div class="grid gap-2">
@@ -388,6 +449,20 @@ function remove(plan: AdminPlan): void {
                         <label class="flex items-center gap-2 text-sm">
                             <input v-model="form.is_active" type="checkbox" class="size-4 rounded border-input" />
                             Visible on pricing page
+                        </label>
+                        <label
+                            v-if="
+                                form.plan_type !== 'tool' &&
+                                form.plan_type !== 'bundle'
+                            "
+                            class="flex items-center gap-2 text-sm"
+                        >
+                            <input
+                                v-model="form.has_all_tools"
+                                type="checkbox"
+                                class="size-4 rounded border-input"
+                            />
+                            Includes every automation tool
                         </label>
                         <label class="flex items-center gap-2 text-sm">
                             <input

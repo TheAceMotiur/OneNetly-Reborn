@@ -142,7 +142,7 @@ final class Installer
             'build' => is_file($this->basePath.'/public/build/manifest.json'),
             'upToDate' => $mode === self::MODE_UPDATE && $this->isUpToDate(),
             'changes' => $mode === self::MODE_UPDATE ? $this->changes() : [],
-            'maintenance' => is_file($this->basePath.'/storage/framework/down'),
+            'maintenance' => $this->isDownForMaintenance(),
             'installedAt' => $state['installed_at'] ?? null,
             'lastUpdate' => $state['last_update'] ?? null,
             'lockedFor' => 0,
@@ -246,7 +246,10 @@ final class Installer
         try {
             $this->runArtisan('up');
         } catch (Throwable) {
+            // Laravel writes the payload to "down" and the pre-rendered page to
+            // "maintenance.php"; public/index.php serves that file, so both must go.
             @unlink($this->basePath.'/storage/framework/down');
+            @unlink($this->basePath.'/storage/framework/maintenance.php');
         }
 
         $this->log('maintenance mode cancelled by an administrator');
@@ -987,19 +990,113 @@ final class Installer
      */
     private function runProcess(array $command, int $timeout): string
     {
-        $process = new Process($command, $this->basePath);
-        $process->setTimeout($timeout);
-        $process->run();
+        $result = $this->runCommand($command, $timeout);
 
-        $output = trim($process->getOutput().PHP_EOL.$process->getErrorOutput());
-
-        if (! $process->isSuccessful()) {
+        if (! $result['successful']) {
             throw new RuntimeException(
-                'Command failed: '.implode(' ', array_slice($command, 0, 2)).PHP_EOL.$output,
+                'Command failed: '.implode(' ', array_slice($command, 0, 2)).PHP_EOL.$result['output'],
             );
         }
 
-        return $output;
+        return $result['output'];
+    }
+
+    /**
+     * Run an external command and report its exit status and output.
+     *
+     * The installer also runs from public/install.php, where vendor/ can be an
+     * incomplete upload, so Symfony Process is only used when that package is
+     * actually installed. PHP's own proc_open covers every other server.
+     *
+     * @param  list<string>  $command
+     * @param  array<string, string>  $environment
+     * @return array{successful: bool, output: string}
+     */
+    private function runCommand(array $command, int $timeout, array $environment = []): array
+    {
+        if (class_exists(Process::class)) {
+            $process = new Process($command, $this->basePath, $environment === [] ? null : $environment);
+            $process->setTimeout($timeout);
+            $process->run();
+
+            return [
+                'successful' => $process->isSuccessful(),
+                'output' => trim($process->getOutput().PHP_EOL.$process->getErrorOutput()),
+            ];
+        }
+
+        return $this->runCommandWithProcOpen($command, $timeout, $environment);
+    }
+
+    /**
+     * @param  list<string>  $command
+     * @param  array<string, string>  $environment
+     * @return array{successful: bool, output: string}
+     */
+    private function runCommandWithProcOpen(array $command, int $timeout, array $environment): array
+    {
+        if (! function_exists('proc_open')) {
+            throw new RuntimeException('This server disables PHP proc_open, so external commands cannot run. Enable proc_open or run the command over SSH.');
+        }
+
+        if ($environment !== []) {
+            $inherited = getenv();
+            $environment = array_merge(is_array($inherited) ? $inherited : [], $environment);
+        }
+
+        $pipes = [];
+        $process = proc_open(
+            $command,
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+            $this->basePath,
+            $environment === [] ? null : $environment,
+        );
+
+        if (! is_resource($process)) {
+            throw new RuntimeException('Could not start '.basename((string) ($command[0] ?? 'the command')).'.');
+        }
+
+        fclose($pipes[0]);
+        stream_set_blocking($pipes[1], false);
+        stream_set_blocking($pipes[2], false);
+
+        $standardOutput = '';
+        $standardError = '';
+        $deadline = microtime(true) + $timeout;
+        $exitCode = 1;
+
+        while (true) {
+            $standardOutput .= (string) stream_get_contents($pipes[1]);
+            $standardError .= (string) stream_get_contents($pipes[2]);
+
+            $status = proc_get_status($process);
+
+            if (! $status['running']) {
+                $exitCode = (int) $status['exitcode'];
+                break;
+            }
+
+            if (microtime(true) >= $deadline) {
+                proc_terminate($process);
+                $standardError .= PHP_EOL.'Timed out after '.$timeout.' seconds.';
+                break;
+            }
+
+            usleep(50_000);
+        }
+
+        $standardOutput .= (string) stream_get_contents($pipes[1]);
+        $standardError .= (string) stream_get_contents($pipes[2]);
+
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        proc_close($process);
+
+        return [
+            'successful' => $exitCode === 0,
+            'output' => trim($standardOutput.PHP_EOL.$standardError),
+        ];
     }
 
     private function findBinary(string $name): ?string
@@ -1032,15 +1129,19 @@ final class Installer
             ? [$binary, '--host='.$host, '--port='.$port, '--username='.$username, '--no-password', '--file='.$target, $database]
             : [$binary, '--host='.$host, '--port='.$port, '--user='.$username, '--result-file='.$target, $database];
 
-        $process = new Process($command, $this->basePath, [
-            'MYSQL_PWD' => $password,
-            'PGPASSWORD' => $password,
-        ]);
-        $process->setTimeout(600);
-        $process->run();
+        try {
+            $result = $this->runCommand($command, 600, [
+                'MYSQL_PWD' => $password,
+                'PGPASSWORD' => $password,
+            ]);
+        } catch (Throwable $exception) {
+            $this->log('database dump failed: '.$exception->getMessage());
 
-        if (! $process->isSuccessful()) {
-            $this->log('database dump failed: '.trim($process->getErrorOutput()));
+            return false;
+        }
+
+        if (! $result['successful']) {
+            $this->log('database dump failed: '.$result['output']);
 
             return false;
         }
@@ -1095,6 +1196,12 @@ final class Installer
     private function check(string $label, bool $ok, string $detail): array
     {
         return ['label' => $label, 'ok' => $ok, 'detail' => $detail, 'required' => true];
+    }
+
+    private function isDownForMaintenance(): bool
+    {
+        return is_file($this->basePath.'/storage/framework/down')
+            || is_file($this->basePath.'/storage/framework/maintenance.php');
     }
 
     private function lockPath(): string

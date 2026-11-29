@@ -53,6 +53,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Profile|null $profile
  * @property Carbon|null $email_verified_at
  * @property Carbon|null $terms_accepted_at
+ * @property Carbon|null $trial_used_at
  * @property string $password
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
@@ -62,7 +63,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $updated_at
  */
 #[Fillable([
-    'name', 'email', 'password', 'locale', 'terms_accepted_at',
+    'name', 'email', 'password', 'locale', 'terms_accepted_at', 'trial_used_at',
     'whatsapp_enabled', 'whatsapp_display_number', 'whatsapp_phone_number_id',
     'whatsapp_business_account_id', 'whatsapp_access_token', 'whatsapp_order_updates',
     'whatsapp_reservation_updates',
@@ -260,7 +261,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     {
         $plans = $this->activePlans();
 
-        if ($plans->contains(fn (Plan $plan): bool => $plan->isBundlePlan())) {
+        if ($plans->contains(fn (Plan $plan): bool => $plan->isBundlePlan() || $plan->has_all_tools)) {
             return array_keys(Plan::TOOLS);
         }
 
@@ -290,11 +291,28 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * Determine whether the user has any paid plan active right now.
+     */
+    public function hasActiveSubscription(): bool
+    {
+        return $this->activePlans()->isNotEmpty();
+    }
+
+    /**
      * Determine whether the user has an active subscription for a tool.
      */
     public function hasToolAccess(string $tool): bool
     {
         return in_array($tool, $this->availableTools(), true);
+    }
+
+    /**
+     * Determine whether the user has already used their one free trial.
+     */
+    public function hasUsedTrial(): bool
+    {
+        return $this->trial_used_at !== null
+            || $this->purchases()->where('is_trial', true)->exists();
     }
 
     /**
@@ -363,6 +381,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return [
             'email_verified_at' => 'datetime',
             'terms_accepted_at' => 'datetime',
+            'trial_used_at' => 'datetime',
             'is_admin' => 'boolean',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',

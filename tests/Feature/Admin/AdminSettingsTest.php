@@ -20,11 +20,23 @@ function settingsPayload(array $overrides = []): array
         'support_email' => 'help@onenetly.com',
         'footer_text' => 'One link for everything you do online.',
         'meta_description' => 'A bio link platform for creators.',
+        'legal_name' => '',
+        'legal_address' => '',
+        'legal_phone' => '',
+        'commercial_registration' => '',
+        'ecommerce_license' => '',
+        'default_locale' => 'en',
+        'language_arabic_enabled' => true,
+        'language_bengali_enabled' => true,
+        'language_spanish_enabled' => true,
         'payments_enabled' => true,
+        'paypal_email' => 'owner@example.com',
         'paypal_me_username' => 'onenetly',
         'payment_note' => 'Include your account email in the PayPal note.',
         'custom_domains_enabled' => true,
         'analytics_enabled' => true,
+        'adsense_enabled' => false,
+        'adsense_client' => '',
         'mail_host' => '',
         'mail_port' => 587,
         'mail_encryption' => 'tls',
@@ -59,6 +71,8 @@ test('admins can view settings', function () {
             ->has('groups.general')
             ->has('groups.payments')
             ->has('groups.features')
+            ->has('groups.ads')
+            ->has('groups.languages')
             ->has('groups.email'));
 });
 
@@ -69,6 +83,7 @@ test('admins can update settings', function () {
         ->patch(route('admin.settings.update'), settingsPayload([
             'site_name' => 'LinkHub',
             'payments_enabled' => false,
+            'paypal_email' => 'payments@linkhub.com',
             'paypal_me_username' => 'linkhub',
             'custom_domains_enabled' => false,
         ]))
@@ -80,6 +95,7 @@ test('admins can update settings', function () {
     expect($settings->get('site_name'))->toBe('LinkHub')
         ->and($settings->bool('payments_enabled'))->toBeFalse()
         ->and($settings->bool('custom_domains_enabled'))->toBeFalse()
+        ->and($settings->get('paypal_email'))->toBe('payments@linkhub.com')
         ->and($settings->get('paypal_me_username'))->toBe('linkhub');
 
     $this->assertDatabaseHas('settings', [
@@ -95,13 +111,38 @@ test('settings are validated', function () {
         ->patch(route('admin.settings.update'), settingsPayload([
             'site_name' => '',
             'mail_from_address' => 'not-an-email',
+            'paypal_email' => 'not-an-email',
             'paypal_me_username' => 'not a username!',
         ]))
         ->assertSessionHasErrors([
             'site_name',
             'mail_from_address',
+            'paypal_email',
             'paypal_me_username',
         ]);
+});
+
+test('admins can publish the seller details used on the legal pages', function () {
+    $admin = User::factory()->create(['is_admin' => true]);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.settings.update'), settingsPayload([
+            'legal_name' => 'OneNetly Trading LLC',
+            'legal_address' => 'West Bay, Doha, Qatar',
+            'legal_phone' => '+974 4000 0000',
+            'commercial_registration' => '123456',
+            'ecommerce_license' => 'EC-2026-0001',
+        ]))
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $settings = app(SettingsService::class);
+
+    expect($settings->get('legal_name'))->toBe('OneNetly Trading LLC')
+        ->and($settings->get('legal_address'))->toBe('West Bay, Doha, Qatar')
+        ->and($settings->get('legal_phone'))->toBe('+974 4000 0000')
+        ->and($settings->get('commercial_registration'))->toBe('123456')
+        ->and($settings->get('ecommerce_license'))->toBe('EC-2026-0001');
 });
 
 test('the site name is shared across pages', function () {
@@ -270,4 +311,81 @@ test('disabling custom domains locks the bio page field', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->where('customDomainsEnabled', false)
             ->where('canUseCustomDomain', false));
+});
+
+/**
+ * Turn Auto ads on with a valid publisher ID.
+ */
+function enableAdSense(): void
+{
+    app(SettingsService::class)->setMany([
+        'adsense_enabled' => true,
+        'adsense_client' => 'ca-pub-1234567890123456',
+    ]);
+}
+
+test('the AdSense loader is printed only when Auto ads are configured', function () {
+    $this->get(route('home'))
+        ->assertOk()
+        ->assertDontSee('pagead2.googlesyndication.com', false);
+
+    app(SettingsService::class)->set('adsense_enabled', true);
+
+    $this->get(route('home'))
+        ->assertOk()
+        ->assertDontSee('pagead2.googlesyndication.com', false);
+
+    app(SettingsService::class)->set('adsense_client', 'ca-pub-1234567890123456');
+
+    $this->get(route('home'))
+        ->assertOk()
+        ->assertSee(
+            'pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1234567890123456',
+            false,
+        );
+});
+
+test('guests and free users receive the AdSense loader', function () {
+    enableAdSense();
+
+    $this->get(route('home'))
+        ->assertOk()
+        ->assertSee('pagead2.googlesyndication.com', false);
+
+    $this->actingAs(User::factory()->create())
+        ->get(route('home'))
+        ->assertOk()
+        ->assertSee('pagead2.googlesyndication.com', false);
+});
+
+test('subscribers never receive the AdSense loader', function () {
+    enableAdSense();
+
+    $subscriber = User::factory()->create();
+    $plan = Plan::factory()->create(['plan_type' => 'pro']);
+    Purchase::factory()->for($subscriber)->create(['plan_id' => $plan->id]);
+
+    $this->actingAs($subscriber)
+        ->get(route('home'))
+        ->assertOk()
+        ->assertDontSee('pagead2.googlesyndication.com', false);
+});
+
+test('public pages of subscribers stay ad free', function () {
+    enableAdSense();
+
+    $subscriber = User::factory()->create();
+    $plan = Plan::factory()->create(['plan_type' => 'pro']);
+    Purchase::factory()->for($subscriber)->create(['plan_id' => $plan->id]);
+    $subscribedProfile = Profile::factory()->for($subscriber)->create();
+
+    $this->get(route('bio.show', $subscribedProfile->username))
+        ->assertOk()
+        ->assertDontSee('pagead2.googlesyndication.com', false);
+
+    $freeProfile = Profile::factory()->create();
+
+    $this->get(route('bio.show', $freeProfile->username))
+        ->assertOk()
+        ->assertSee('pagead2.googlesyndication.com', false);
 });

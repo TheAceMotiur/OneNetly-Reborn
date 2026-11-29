@@ -6,13 +6,18 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { translate, useI18n } from '@/lib/i18n';
 import { login } from '@/routes';
 import { email } from '@/routes/password';
 
+const { t } = useI18n();
+
 defineOptions({
     layout: {
-        title: 'Forgot password',
-        description: 'Enter your email to receive a password reset link',
+        title: translate('Forgot password'),
+        description: translate(
+            'Enter your email to receive a password reset link',
+        ),
     },
 });
 
@@ -22,7 +27,7 @@ defineProps<{
 </script>
 
 <template>
-    <Head title="Forgot password" />
+    <Head :title="t('Forgot password')" />
 
     <div
         v-if="status"
@@ -34,7 +39,7 @@ defineProps<{
     <div class="space-y-6">
         <Form v-bind="email.form()" v-slot="{ errors, processing }">
             <div class="grid gap-2">
-                <Label for="email">Email address</Label>
+                <Label for="email">{{ t('Email address') }}</Label>
                 <Input
                     id="email"
                     type="email"
@@ -53,14 +58,14 @@ defineProps<{
                     data-test="email-password-reset-link-button"
                 >
                     <Spinner v-if="processing" />
-                    Email password reset link
+                    {{ t('Email password reset link') }}
                 </Button>
             </div>
         </Form>
 
-        <div class="space-x-1 text-center text-sm text-muted-foreground">
-            <span>Or, return to</span>
-            <TextLink :href="login()">log in</TextLink>
+        <div class="text-center text-sm text-muted-foreground">
+            <span>{{ t('Or, return to') }}</span>
+            <TextLink :href="login()" class="ms-1">{{ t('log in') }}</TextLink>
         </div>
     </div>
 </template>

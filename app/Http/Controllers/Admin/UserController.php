@@ -90,13 +90,18 @@ class UserController extends Controller
             return back();
         }
 
+        $durationDays = $plan->durationDaysFor('monthly');
+
         $user->purchases()->create([
             'plan_id' => $plan->id,
             'status' => PurchaseStatus::Completed,
             'amount' => (float) $plan->price,
+            'list_amount' => (float) $plan->price,
+            'billing_cycle' => 'monthly',
             'currency' => $plan->currency,
             'payer_email' => $user->email,
             'payment_date' => now(),
+            'expires_at' => $durationDays === null ? null : now()->addDays($durationDays),
         ]);
 
         Inertia::flash('toast', [

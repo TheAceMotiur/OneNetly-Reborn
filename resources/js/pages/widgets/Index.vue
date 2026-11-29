@@ -129,7 +129,7 @@ async function copyCode(widget: WidgetPayload): Promise<void> {
             class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
         >
             <p>
-                Free plan: every widget carries a small “Made with” credit line.
+                Starter plan: every widget carries a small “Made with” credit line.
                 Paid plans remove it from the embed code.
             </p>
             <Button variant="outline" size="sm" as-child>

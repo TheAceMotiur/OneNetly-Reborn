@@ -212,6 +212,7 @@ class BioPageController extends Controller
         }
 
         $description = $profile->bio ?: __('All the links from :name in one place.', ['name' => $displayName]);
+        $ownerSubscribed = $profile->user->hasActiveSubscription();
 
         return Inertia::render('bio/Show', [
             'profile' => [
@@ -230,6 +231,7 @@ class BioPageController extends Controller
                 'has_vcard' => $profile->hasVCardDetails(),
                 'vcard_url' => route('bio.vcard', $profile->username),
                 'show_branding' => ! $profile->user->canRemoveBranding(),
+                'show_ads' => ! $ownerSubscribed,
             ],
             'links' => $profile->links->map(fn (Link $link): array => [
                 'id' => $link->id,

@@ -66,8 +66,9 @@ const year = new Date().getFullYear();
                 </dl>
 
                 <p class="mt-6 text-sm text-muted-foreground">
-                    The site owner verifies each PayPal payment manually. Your
-                    plan and its features activate as soon as it is confirmed.
+                    PayPal confirms the payment automatically and your plan
+                    activates within a minute, usually as soon as you land on
+                    this page. Refresh to see the latest status.
                 </p>
 
                 <p

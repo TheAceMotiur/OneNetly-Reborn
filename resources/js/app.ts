@@ -34,6 +34,7 @@ void createInertiaApp({
             case name === 'leaderboard/Index':
             case name === 'terms/Index':
             case name === 'privacy/Index':
+            case name === 'refunds/Index':
                 return isSignedIn ? AppLayout : null;
             case name.startsWith('auth/'):
                 return AuthLayout;

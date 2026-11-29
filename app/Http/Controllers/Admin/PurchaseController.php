@@ -34,6 +34,11 @@ class PurchaseController extends Controller
                 'email' => $purchase->user->email,
                 'plan_name' => $purchase->plan->name,
                 'amount' => $purchase->displayAmount(),
+                'discount' => $purchase->discount_amount > 0
+                    ? number_format($purchase->discount_amount, 2).' '.$purchase->currency
+                    : null,
+                'cycle' => $purchase->cycleLabel(),
+                'is_trial' => $purchase->is_trial,
                 'status' => $purchase->status->value,
                 'transaction_id' => $purchase->paypal_transaction_id,
                 'created_at' => $purchase->created_at?->toDateTimeString(),
@@ -70,8 +75,10 @@ class PurchaseController extends Controller
                 $purchase->payment_date = Carbon::now();
             }
 
-            if (! $wasCompleted && $purchase->expires_at === null && $purchase->plan->duration_days !== null) {
-                $purchase->expires_at = Carbon::now()->addDays($purchase->plan->duration_days);
+            $durationDays = $purchase->plan->durationDaysFor($purchase->billing_cycle);
+
+            if (! $wasCompleted && $purchase->expires_at === null && $durationDays !== null) {
+                $purchase->expires_at = Carbon::now()->addDays($durationDays);
             }
         }
 

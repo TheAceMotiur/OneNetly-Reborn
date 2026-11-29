@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Settings;
 
 use App\Concerns\ProfileValidationRules;
+use App\Support\Locales;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
@@ -31,7 +32,7 @@ class ProfileUpdateRequest extends FormRequest
     {
         return [
             ...$this->profileRules($this->user()->id),
-            'locale' => ['nullable', 'string', Rule::in(array_keys((array) config('app.supported_locales')))],
+            'locale' => ['nullable', 'string', Rule::in(array_keys(Locales::supported()))],
         ];
     }
 }
