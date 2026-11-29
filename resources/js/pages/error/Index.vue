@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Home, Share2 } from '@lucide/vue';
+import { ArrowLeft, Home } from '@lucide/vue';
 import { computed } from 'vue';
+import PublicHeader from '@/components/PublicHeader.vue';
 
 const props = defineProps<{
     status: number;
@@ -61,18 +62,7 @@ function goBack(): void {
     <Head :title="content.title" />
 
     <div class="min-h-screen bg-background text-foreground">
-        <header
-            class="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-6"
-        >
-            <Link href="/" class="flex items-center gap-2 font-semibold">
-                <span
-                    class="flex size-8 items-center justify-center rounded-lg bg-indigo-500 text-white"
-                >
-                    <Share2 class="size-4" />
-                </span>
-                {{ $page.props.name }}
-            </Link>
-        </header>
+        <PublicHeader />
 
         <main
             class="mx-auto flex w-full max-w-2xl flex-col items-center px-6 py-20 text-center"

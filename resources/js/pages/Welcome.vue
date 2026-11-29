@@ -5,8 +5,8 @@ import {
     Link2,
     MousePointerClick,
     Palette,
-    Share2,
 } from '@lucide/vue';
+import PublicHeader from '@/components/PublicHeader.vue';
 import { dashboard, login, register } from '@/routes';
 
 const features = [
@@ -39,58 +39,7 @@ const year = new Date().getFullYear();
     <Head :title="$page.props.name + ' — one link for everything you do'" />
 
     <div class="min-h-screen bg-background text-foreground">
-        <header
-            class="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-6"
-        >
-            <Link href="/" class="flex items-center gap-2 font-semibold">
-                <span
-                    class="flex size-8 items-center justify-center rounded-lg bg-indigo-500 text-white"
-                >
-                    <Share2 class="size-4" />
-                </span>
-                {{ $page.props.name }}
-            </Link>
-
-            <nav class="flex items-center gap-2">
-                <Link
-                    href="/leaderboard"
-                    class="rounded-md px-4 py-2 text-sm font-medium text-muted-foreground transition hover:text-foreground"
-                >
-                    Leaderboard
-                </Link>
-
-                <template v-if="$page.props.auth.user">
-                    <Link
-                        :href="dashboard()"
-                        class="inline-flex items-center gap-1 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition hover:opacity-90"
-                    >
-                        Go to dashboard
-                        <ArrowRight class="size-4" />
-                    </Link>
-                </template>
-                <template v-else>
-                    <Link
-                        href="/pricing"
-                        class="rounded-md px-4 py-2 text-sm font-medium text-muted-foreground transition hover:text-foreground"
-                    >
-                        Pricing
-                    </Link>
-                    <Link
-                        :href="login()"
-                        class="rounded-md px-4 py-2 text-sm font-medium text-muted-foreground transition hover:text-foreground"
-                    >
-                        Log in
-                    </Link>
-                    <Link
-                        :href="register()"
-                        class="inline-flex items-center gap-1 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition hover:opacity-90"
-                    >
-                        Get started
-                        <ArrowRight class="size-4" />
-                    </Link>
-                </template>
-            </nav>
-        </header>
+        <PublicHeader />
 
         <main class="mx-auto w-full max-w-6xl px-6">
             <section

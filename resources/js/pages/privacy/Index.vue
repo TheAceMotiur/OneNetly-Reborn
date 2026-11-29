@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { ArrowRight, Share2 } from '@lucide/vue';
+import PublicHeader from '@/components/PublicHeader.vue';
 
 defineProps<{
     title: string;
@@ -13,29 +13,7 @@ const year = new Date().getFullYear();
     <Head :title="'Privacy Policy — ' + $page.props.name" />
 
     <div class="min-h-screen bg-background text-foreground">
-        <header
-            class="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-6"
-        >
-            <Link href="/" class="flex items-center gap-2 font-semibold">
-                <span
-                    class="flex size-8 items-center justify-center rounded-lg bg-indigo-500 text-white"
-                >
-                    <Share2 class="size-4" />
-                </span>
-                {{ $page.props.name }}
-            </Link>
-
-            <nav class="flex items-center gap-2">
-                <Link
-                    v-if="$page.props.auth.user"
-                    href="/dashboard"
-                    class="inline-flex items-center gap-1 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition hover:opacity-90"
-                >
-                    Go to dashboard
-                    <ArrowRight class="size-4" />
-                </Link>
-            </nav>
-        </header>
+        <PublicHeader />
 
         <main class="mx-auto w-full max-w-6xl px-6 py-12">
             <div class="mx-auto max-w-3xl">

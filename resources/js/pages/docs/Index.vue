@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { BookOpen, ChevronDown, ExternalLink } from '@lucide/vue';
+import { ChevronDown, ExternalLink } from '@lucide/vue';
 import { computed } from 'vue';
-import AppLogo from '@/components/AppLogo.vue';
+import PublicHeader from '@/components/PublicHeader.vue';
 import CodeBlock from '@/components/docs/CodeBlock.vue';
 
 const props = defineProps<{
@@ -15,8 +15,6 @@ const props = defineProps<{
 }>();
 
 const page = usePage<{ auth?: { user?: { name?: string } | null } }>();
-
-const isAuthenticated = computed(() => Boolean(page.props.auth?.user));
 
 const appName = computed(() => String(page.props.name ?? 'OneNetly'));
 
@@ -308,61 +306,7 @@ app.post(
     <Head title="Documentation" />
 
     <div class="min-h-screen bg-background text-foreground">
-        <header
-            class="sticky top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur"
-        >
-            <div
-                class="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-5"
-            >
-                <div class="flex items-center gap-3">
-                    <Link :href="props.homeUrl" class="flex items-center gap-2">
-                        <AppLogo />
-                    </Link>
-                    <span class="h-5 w-px bg-border" />
-                    <span
-                        class="inline-flex items-center gap-1.5 text-sm font-medium"
-                    >
-                        <BookOpen class="size-4" />
-                        Docs
-                    </span>
-                </div>
-
-                <nav class="flex items-center gap-4 text-sm">
-                    <Link
-                        href="/developers"
-                        class="hidden text-muted-foreground transition hover:text-foreground sm:inline"
-                    >
-                        Developers
-                    </Link>
-                    <a
-                        href="#pos-overview"
-                        class="hidden text-muted-foreground transition hover:text-foreground sm:inline"
-                    >
-                        POS API
-                    </a>
-                    <a
-                        :href="props.homeUrl"
-                        class="hidden text-muted-foreground transition hover:text-foreground sm:inline"
-                    >
-                        Home
-                    </a>
-                    <Link
-                        v-if="isAuthenticated"
-                        :href="props.dashboardUrl"
-                        class="rounded-lg border px-3 py-1.5 font-medium transition hover:bg-muted"
-                    >
-                        Dashboard
-                    </Link>
-                    <Link
-                        v-else
-                        :href="props.loginUrl"
-                        class="rounded-lg border px-3 py-1.5 font-medium transition hover:bg-muted"
-                    >
-                        Sign in
-                    </Link>
-                </nav>
-            </div>
-        </header>
+        <PublicHeader />
 
         <div class="mx-auto w-full max-w-6xl px-5 py-10">
             <div class="max-w-3xl">

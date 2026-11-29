@@ -4,7 +4,6 @@ import {
     ArrowRight,
     BookOpen,
     Check,
-    Code2,
     Copy,
     ExternalLink,
     KeyRound,
@@ -12,12 +11,12 @@ import {
     Webhook,
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
-import AppLogo from '@/components/AppLogo.vue';
+import PublicHeader from '@/components/PublicHeader.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { dashboard, login, register } from '@/routes';
+import { login, register } from '@/routes';
 
 type DeveloperRestaurant = {
     username: string;
@@ -217,49 +216,7 @@ function revokeToken(token: ApiToken): void {
     <Head title="Developer Console" />
 
     <div class="min-h-screen bg-background text-foreground">
-        <header
-            class="sticky top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur"
-        >
-            <div
-                class="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-5"
-            >
-                <div class="flex items-center gap-3">
-                    <Link href="/" class="flex items-center gap-2">
-                        <AppLogo />
-                    </Link>
-                    <span class="h-5 w-px bg-border" />
-                    <span
-                        class="inline-flex items-center gap-1.5 text-sm font-medium"
-                    >
-                        <Code2 class="size-4" />
-                        Developer Console
-                    </span>
-                </div>
-
-                <nav class="flex items-center gap-4 text-sm">
-                    <Link
-                        href="/docs"
-                        class="hidden text-muted-foreground transition hover:text-foreground sm:inline"
-                    >
-                        Docs
-                    </Link>
-                    <Link
-                        v-if="isAuthenticated"
-                        :href="dashboard()"
-                        class="rounded-lg border px-3 py-1.5 font-medium transition hover:bg-muted"
-                    >
-                        Dashboard
-                    </Link>
-                    <Link
-                        v-else
-                        :href="login()"
-                        class="rounded-lg border px-3 py-1.5 font-medium transition hover:bg-muted"
-                    >
-                        Sign in
-                    </Link>
-                </nav>
-            </div>
-        </header>
+        <PublicHeader />
 
         <main class="mx-auto w-full max-w-6xl px-5 py-10">
             <section class="max-w-3xl">

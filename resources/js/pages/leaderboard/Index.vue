@@ -3,12 +3,12 @@ import { Head, Link } from '@inertiajs/vue3';
 import {
     ArrowRight,
     Eye,
-    Share2,
     TrendingDown,
     TrendingUp,
     Trophy,
 } from '@lucide/vue';
 import { computed } from 'vue';
+import PublicHeader from '@/components/PublicHeader.vue';
 
 type LeaderboardEntry = {
     rank: number;
@@ -88,57 +88,7 @@ function rankClass(rank: number): string {
     <Head :title="'BioLink leaderboard — ' + $page.props.name" />
 
     <div class="min-h-screen bg-background text-foreground">
-        <header
-            class="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-6"
-        >
-            <Link href="/" class="flex items-center gap-2 font-semibold">
-                <span
-                    class="flex size-8 items-center justify-center rounded-lg bg-indigo-500 text-white"
-                >
-                    <Share2 class="size-4" />
-                </span>
-                {{ $page.props.name }}
-            </Link>
-
-            <nav class="flex items-center gap-2">
-                <Link
-                    href="/leaderboard"
-                    class="rounded-md px-4 py-2 text-sm font-medium text-foreground"
-                >
-                    Leaderboard
-                </Link>
-                <Link
-                    href="/pricing"
-                    class="hidden rounded-md px-4 py-2 text-sm font-medium text-muted-foreground transition hover:text-foreground sm:inline-flex"
-                >
-                    Pricing
-                </Link>
-
-                <template v-if="$page.props.auth.user">
-                    <Link
-                        href="/dashboard"
-                        class="inline-flex items-center gap-1 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition hover:opacity-90"
-                    >
-                        Go to dashboard
-                        <ArrowRight class="size-4" />
-                    </Link>
-                </template>
-                <template v-else>
-                    <Link
-                        href="/login"
-                        class="rounded-md px-4 py-2 text-sm font-medium text-muted-foreground transition hover:text-foreground"
-                    >
-                        Log in
-                    </Link>
-                    <Link
-                        href="/register"
-                        class="inline-flex items-center gap-1 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition hover:opacity-90"
-                    >
-                        Get started
-                    </Link>
-                </template>
-            </nav>
-        </header>
+        <PublicHeader />
 
         <main class="mx-auto w-full max-w-6xl px-6 pb-20">
             <section class="py-12 text-center lg:py-16">

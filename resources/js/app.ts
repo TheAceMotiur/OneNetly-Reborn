@@ -12,15 +12,29 @@ void createInertiaApp({
 
         return title ? `${title} - ${siteName}` : siteName;
     },
-    layout: (name) => {
+    layout: (name, page) => {
+        const isSignedIn = Boolean(
+            (page.props as { auth?: { user?: unknown } }).auth?.user,
+        );
+
         switch (true) {
             case name === 'Welcome':
             case name === 'bio/Show':
+            case name === 'restaurant/Show':
             case name === 'restaurant/Track':
             case name === 'docs/Index':
             case name === 'developers/Index':
             case name === 'resumes/Print':
+            case name === 'short-links/Password':
+            case name === 'error/Index':
                 return null;
+            // Public marketing pages keep their own header and footer; the
+            // workspace sidebar only appears once signed in.
+            case name === 'pricing/Index':
+            case name === 'leaderboard/Index':
+            case name === 'terms/Index':
+            case name === 'privacy/Index':
+                return isSignedIn ? AppLayout : null;
             case name.startsWith('auth/'):
                 return AuthLayout;
             case name.startsWith('settings/'):

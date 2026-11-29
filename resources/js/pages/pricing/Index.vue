@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowRight, Check, CreditCard, Layers, Share2 } from '@lucide/vue';
+import { Check, CreditCard, Layers } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { Badge } from '@/components/ui/badge';
+import PublicHeader from '@/components/PublicHeader.vue';
 import { Button } from '@/components/ui/button';
 
 type PricingPlan = {
@@ -91,44 +92,7 @@ function buyDisabled(plan: PricingPlan): boolean {
     <Head :title="'Pricing — ' + $page.props.name" />
 
     <div class="min-h-screen bg-background text-foreground">
-        <header
-            class="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-6"
-        >
-            <Link href="/" class="flex items-center gap-2 font-semibold">
-                <span
-                    class="flex size-8 items-center justify-center rounded-lg bg-indigo-500 text-white"
-                >
-                    <Share2 class="size-4" />
-                </span>
-                {{ $page.props.name }}
-            </Link>
-
-            <nav class="flex items-center gap-2">
-                <template v-if="$page.props.auth.user">
-                    <Link
-                        href="/dashboard"
-                        class="inline-flex items-center gap-1 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition hover:opacity-90"
-                    >
-                        Go to dashboard
-                        <ArrowRight class="size-4" />
-                    </Link>
-                </template>
-                <template v-else>
-                    <Link
-                        href="/login"
-                        class="rounded-md px-4 py-2 text-sm font-medium text-muted-foreground transition hover:text-foreground"
-                    >
-                        Log in
-                    </Link>
-                    <Link
-                        href="/register"
-                        class="inline-flex items-center gap-1 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition hover:opacity-90"
-                    >
-                        Get started
-                    </Link>
-                </template>
-            </nav>
-        </header>
+        <PublicHeader />
 
         <main class="mx-auto w-full max-w-6xl px-6 py-12">
             <div class="mx-auto max-w-3xl text-center">
