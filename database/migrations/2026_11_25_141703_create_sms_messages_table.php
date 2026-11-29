@@ -11,11 +11,18 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // A failed run leaves the table behind because foreign keys are added in
+        // statements that follow the table creation.
+        if (Schema::hasTable('sms_messages')) {
+            return;
+        }
+
         Schema::create('sms_messages', function (Blueprint $table) {
             $table->id();
             $table->foreignId('profile_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('order_id')->nullable()->constrained()->nullOnDelete();
-            $table->foreignId('reservation_id')->nullable()->constrained()->nullOnDelete();
+            // Created before the reservations table, so the key is added there.
+            $table->foreignId('reservation_id')->nullable();
             $table->string('recipient', 40);
             $table->text('body');
             $table->string('status', 20)->default('pending');

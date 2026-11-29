@@ -27,6 +27,12 @@ return new class extends Migration
             $table->index(['profile_id', 'reservation_date']);
             $table->index(['profile_id', 'status']);
         });
+
+        // sms_messages is created before this table, so its reservation foreign
+        // key is declared here once the referenced table exists.
+        Schema::table('sms_messages', function (Blueprint $table) {
+            $table->foreign('reservation_id')->references('id')->on('reservations')->nullOnDelete();
+        });
     }
 
     /**
@@ -34,6 +40,10 @@ return new class extends Migration
      */
     public function down(): void
     {
+        Schema::table('sms_messages', function (Blueprint $table) {
+            $table->dropForeign(['reservation_id']);
+        });
+
         Schema::dropIfExists('reservations');
     }
 };

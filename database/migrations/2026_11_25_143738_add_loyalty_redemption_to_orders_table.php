@@ -12,7 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('orders', function (Blueprint $table) {
-            $table->unsignedInteger('points_redeemed')->default(0)->after('discount_cents');
+            $table->unsignedInteger('points_redeemed')->default(0);
             $table->unsignedInteger('loyalty_discount_cents')->default(0)->after('points_redeemed');
         });
     }
