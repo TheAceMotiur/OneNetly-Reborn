@@ -9,7 +9,9 @@ import {
     Gauge,
     Megaphone,
     MessageCircle,
+    Pause,
     Pencil,
+    Play,
     Plus,
     Share2,
     ShieldAlert,
@@ -18,7 +20,7 @@ import {
     Trash2,
 } from '@lucide/vue';
 import type { Component } from 'vue';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -57,6 +59,10 @@ const iconFor = (key: string): Component => icons[key] ?? Sparkles;
 const adding = ref<string | null>(null);
 const copiedId = ref<number | null>(null);
 
+const pausedCount = computed(
+    () => props.widgets.filter((widget) => widget.paused).length,
+);
+
 const categoryUrl = (key: string | null): string =>
     key === null ? '/widgets' : `/widgets?category=${key}`;
 
@@ -89,6 +95,10 @@ function duplicate(widget: WidgetPayload): void {
     router.post('/widgets', { type: widget.type, name: `${widget.name} (copy)` });
 }
 
+function togglePaused(widget: WidgetPayload): void {
+    router.patch(`/widgets/${widget.id}/toggle`, {}, { preserveScroll: true });
+}
+
 function destroy(widget: WidgetPayload): void {
     if (!window.confirm(`Delete “${widget.name}”? The embed code stops being useful.`)) {
         return;
@@ -119,9 +129,14 @@ async function copyCode(widget: WidgetPayload): Promise<void> {
                 title="Widgets"
                 description="Copy-paste tools for your own website: share buttons, ad blocker checks, cookie consent and more"
             />
-            <Badge variant="secondary">
-                {{ props.total }} saved
-            </Badge>
+            <div class="flex flex-wrap items-center gap-2">
+                <Badge variant="secondary">
+                    {{ props.total }} saved
+                </Badge>
+                <Badge v-if="pausedCount" variant="outline">
+                    {{ pausedCount }} paused
+                </Badge>
+            </div>
         </div>
 
         <div
@@ -197,6 +212,16 @@ async function copyCode(widget: WidgetPayload): Promise<void> {
                             <Badge variant="secondary">
                                 {{ widget.definition.category_label }}
                             </Badge>
+                            <Badge
+                                :variant="widget.paused ? 'outline' : 'secondary'"
+                                :class="
+                                    widget.paused
+                                        ? 'border-amber-300 text-amber-700 dark:border-amber-500/40 dark:text-amber-400'
+                                        : 'text-emerald-700 dark:text-emerald-400'
+                                "
+                            >
+                                {{ widget.paused ? 'Paused' : 'Live' }}
+                            </Badge>
                         </div>
                         <p class="text-xs text-muted-foreground">
                             {{ widget.definition.name }} ·
@@ -205,6 +230,16 @@ async function copyCode(widget: WidgetPayload): Promise<void> {
                     </div>
 
                     <div class="flex flex-wrap items-center gap-1.5">
+                        <Button
+                            size="sm"
+                            :variant="widget.paused ? 'default' : 'outline'"
+                            type="button"
+                            @click="togglePaused(widget)"
+                        >
+                            <Play v-if="widget.paused" class="size-4" />
+                            <Pause v-else class="size-4" />
+                            {{ widget.paused ? 'Resume' : 'Pause' }}
+                        </Button>
                         <Button size="sm" as-child>
                             <Link :href="`/widgets/${widget.id}`">
                                 <Pencil class="size-4" />

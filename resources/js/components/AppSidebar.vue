@@ -36,8 +36,8 @@ import { analytics, dashboard } from '@/routes';
 import { dashboard as adminDashboard } from '@/routes/admin';
 import { edit as bioEdit } from '@/routes/bio';
 import { index as linksIndex } from '@/routes/links';
-import { index as purchasesIndex } from '@/routes/purchases';
 import { index as pricingIndex } from '@/routes/pricing';
+import { index as purchasesIndex } from '@/routes/purchases';
 import type { NavItem } from '@/types';
 
 const page = usePage();
@@ -49,47 +49,56 @@ const availableTools = computed<string[]>(() => {
 const automationNavItems = computed<NavItem[]>(() => {
     const tools: (NavItem & { tool: string })[] = [
         {
-            title: 'WhatsApp Automation',
+            title: 'WhatsApp',
             href: '/whatsapp',
             icon: MessageCircle,
             tool: 'whatsapp',
         },
         {
-            title: 'Facebook Automation',
+            title: 'Facebook',
             href: '/facebook',
             icon: MessageSquare,
             tool: 'facebook',
         },
         {
-            title: 'Instagram Automation',
+            title: 'Instagram',
             href: '/instagram',
             icon: Camera,
             tool: 'instagram',
         },
         {
-            title: 'Twitter Automation',
+            title: 'Twitter',
             href: '/twitter',
             icon: Bird,
             tool: 'twitter',
         },
         {
-            title: 'Email Marketing',
+            title: 'Email marketing',
             href: '/email-marketing',
             icon: Mail,
             tool: 'email',
         },
     ];
 
-    return tools
+    const subscribed = tools
         .filter((item) => availableTools.value.includes(item.tool))
         .map((item) => ({
             title: item.title,
             href: item.href,
             icon: item.icon,
         }));
+
+    return [
+        ...subscribed,
+        {
+            title: subscribed.length ? 'Browse tools' : 'Add automations',
+            href: pricingIndex(),
+            icon: Tag,
+        },
+    ];
 });
 
-const mainNavItems = computed<NavItem[]>(() => [
+const workspaceNavItems = computed<NavItem[]>(() => [
     {
         title: 'Dashboard',
         href: dashboard(),
@@ -135,36 +144,33 @@ const mainNavItems = computed<NavItem[]>(() => [
         href: '/restaurant',
         icon: Utensils,
     },
-    {
-        title: 'Inbox',
-        href: '/inbox',
-        icon: Inbox,
-    },
-    ...automationNavItems.value,
-    {
-        title: 'Browse tools',
-        href: pricingIndex(),
-        icon: Tag,
-    },
+]);
+
+const insightNavItems: NavItem[] = [
     {
         title: 'Analytics',
         href: analytics(),
         icon: BarChart3,
     },
     {
+        title: 'Inbox',
+        href: '/inbox',
+        icon: Inbox,
+    },
+    {
         title: 'Purchases',
         href: purchasesIndex(),
         icon: Receipt,
     },
-]);
+];
 
-const adminNavItems = computed<NavItem[]>(() => [
+const adminNavItems: NavItem[] = [
     {
         title: 'Admin panel',
         href: adminDashboard(),
         icon: ShieldCheck,
     },
-]);
+];
 </script>
 
 <template>
@@ -182,7 +188,9 @@ const adminNavItems = computed<NavItem[]>(() => [
         </SidebarHeader>
 
         <SidebarContent>
-            <NavMain :items="mainNavItems" label="Workspace" />
+            <NavMain :items="workspaceNavItems" label="Workspace" />
+            <NavMain :items="automationNavItems" label="Automations" />
+            <NavMain :items="insightNavItems" label="Insights" />
             <NavMain
                 v-if="isAdmin"
                 :items="adminNavItems"

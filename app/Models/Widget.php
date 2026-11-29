@@ -107,14 +107,16 @@ class Widget extends Model
         $definition = $this->definition();
         $category = (string) ($definition['category'] ?? '');
         $watermark = ! $this->user->canRemoveBranding();
+        $config = $this->configuration();
 
         return [
             'id' => $this->id,
             'name' => $this->name,
             'type' => $this->type,
-            'config' => $this->configuration(),
+            'config' => $config,
+            'paused' => (bool) ($config['behaviour_paused'] ?? false),
             'snippet' => $this->snippet(),
-            'preview' => WidgetSnippets::preview($this->type, $this->configuration(), $watermark),
+            'preview' => WidgetSnippets::preview($this->type, $config, $watermark),
             'watermark' => $watermark,
             'updated_at' => $this->updated_at?->toIso8601String(),
             'definition' => [

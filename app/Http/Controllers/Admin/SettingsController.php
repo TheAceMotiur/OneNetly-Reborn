@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\SettingsService;
+use App\Support\AdSense;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -68,6 +70,18 @@ class SettingsController extends Controller
         }
 
         $data = $request->validate($rules);
+
+        if (filled($data['adsense_client'] ?? null)) {
+            $publisher = AdSense::clientIdFrom((string) $data['adsense_client']);
+
+            if ($publisher === null) {
+                throw ValidationException::withMessages([
+                    'adsense_client' => __('Paste the ca-pub- publisher ID from AdSense, such as ca-pub-1234567890123456.'),
+                ]);
+            }
+
+            $data['adsense_client'] = $publisher;
+        }
 
         if (blank($data['mail_password'] ?? null)) {
             unset($data['mail_password']);

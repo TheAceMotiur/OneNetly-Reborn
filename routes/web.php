@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdsTxtController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AnalyticsExportController;
 use App\Http\Controllers\DashboardController;
@@ -29,6 +30,7 @@ Route::get('leaderboard', LeaderboardController::class)->name('leaderboard');
 
 Route::get('sitemap.xml', [SitemapController::class, 'sitemap'])->name('sitemap');
 Route::get('robots.txt', [SitemapController::class, 'robots'])->name('robots');
+Route::get('ads.txt', AdsTxtController::class)->name('ads.txt');
 
 Route::middleware(['auth'])->group(function () {
     Route::post('purchase', [PurchaseController::class, 'store'])->name('purchase.store');

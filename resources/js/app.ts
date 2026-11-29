@@ -1,4 +1,4 @@
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router } from '@inertiajs/vue3';
 import { initializeTheme } from '@/composables/useAppearance';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -58,6 +58,75 @@ void createInertiaApp({
     progress: {
         color: '#4B5563',
     },
+});
+
+type AdAwareProps = {
+    ads?: {
+        enabled?: boolean;
+        viewer?: boolean;
+        pages?: string[];
+    };
+    profile?: { show_ads?: boolean };
+    restaurant?: { show_ads?: boolean };
+};
+
+const ADS_RELOAD_KEY = 'onenetly:ads-reload';
+
+/** Mirror of App\Support\AdSense::shouldDisplay() for the loaded page. */
+function showsAds(page: { component: string; props: AdAwareProps }): boolean {
+    const ads = page.props.ads;
+
+    if (!ads?.enabled || !ads.viewer) {
+        return false;
+    }
+
+    if (!(ads.pages ?? []).includes(page.component)) {
+        return false;
+    }
+
+    return (
+        (page.props.profile?.show_ads ??
+            page.props.restaurant?.show_ads ??
+            true) !== false
+    );
+}
+
+/**
+ * Auto ads load with the document only, so a subscriber who signs in or a
+ * page that may not show ads needs a fresh document to drop the script and
+ * anything Google already placed.
+ */
+function reloadIfAdsChanged(page: {
+    component: string;
+    props: AdAwareProps;
+}): void {
+    const loaded = document.querySelector('script[data-onenetly-ads]') !== null;
+
+    if (loaded === showsAds(page)) {
+        return;
+    }
+
+    const current = `${window.location.pathname}${window.location.search}`;
+    const [lastUrl, lastAt] = (sessionStorage.getItem(ADS_RELOAD_KEY) ?? '').split(
+        '|',
+    );
+
+    // Never reload the same location twice in a row, which would loop.
+    if (lastUrl === current && Date.now() - Number(lastAt) < 5000) {
+        return;
+    }
+
+    sessionStorage.setItem(ADS_RELOAD_KEY, `${current}|${Date.now()}`);
+    window.location.reload();
+}
+
+router.on('navigate', (event) => {
+    reloadIfAdsChanged(
+        event.detail.page as unknown as {
+            component: string;
+            props: AdAwareProps;
+        },
+    );
 });
 
 // This will set light / dark mode on page load...

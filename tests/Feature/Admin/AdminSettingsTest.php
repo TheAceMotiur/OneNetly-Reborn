@@ -389,3 +389,53 @@ test('public pages of subscribers stay ad free', function () {
         ->assertOk()
         ->assertSee('pagead2.googlesyndication.com', false);
 });
+
+test('ads stay off the signed-in workspace and public pages keep them', function () {
+    enableAdSense();
+
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get(route('bio.edit'))
+        ->assertOk()
+        ->assertDontSee('pagead2.googlesyndication.com', false);
+
+    $this->actingAs($user)
+        ->get(route('pricing.index'))
+        ->assertOk()
+        ->assertSee('pagead2.googlesyndication.com', false);
+});
+
+test('ads.txt authorises the configured publisher', function () {
+    enableAdSense();
+
+    $this->get(route('ads.txt'))
+        ->assertOk()
+        ->assertSee('google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0', false);
+});
+
+test('a pasted AdSense snippet is normalised to its publisher ID', function () {
+    $admin = User::factory()->create(['is_admin' => true]);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.settings.update'), settingsPayload([
+            'adsense_enabled' => true,
+            'adsense_client' => '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1234567890123456" crossorigin="anonymous"></script>',
+        ]))
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect(setting('adsense_client'))->toBe('ca-pub-1234567890123456');
+});
+
+test('an unusable AdSense publisher ID is rejected', function () {
+    $admin = User::factory()->create(['is_admin' => true]);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.settings.update'), settingsPayload([
+            'adsense_client' => 'pub-123',
+        ]))
+        ->assertSessionHasErrors('adsense_client');
+
+    expect(setting('adsense_client'))->toBe('');
+});

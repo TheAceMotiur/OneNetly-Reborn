@@ -172,6 +172,30 @@ class WidgetController extends Controller
     }
 
     /**
+     * Pause or resume a widget from the gallery without opening the editor.
+     * The saved settings stay untouched, so resuming restores the same widget.
+     */
+    public function toggle(Request $request, Widget $widget): RedirectResponse
+    {
+        $this->ensureOwner($request, $widget);
+
+        $config = $widget->configuration();
+        $paused = ! (bool) ($config['behaviour_paused'] ?? false);
+        $config['behaviour_paused'] = $paused;
+
+        $widget->update(['config' => $config]);
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $paused
+                ? __('Widget paused. Visitors stop seeing it until you resume it.')
+                : __('Widget resumed. Visitors see it again on your site.'),
+        ]);
+
+        return back();
+    }
+
+    /**
      * The signed-in user, or a 403 for guests.
      */
     private function user(Request $request): User

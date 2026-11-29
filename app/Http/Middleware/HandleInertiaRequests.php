@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\AdSense;
 use App\Support\Locales;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -36,6 +37,8 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $adsEnabled = AdSense::enabled();
+
         return [
             ...parent::share($request),
             'name' => setting('site_name', config('app.name')),
@@ -53,6 +56,13 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'subscribedTools' => fn (): array => $request->user()?->availableTools() ?? [],
+            // The AdSense loader only renders with the document, so the client
+            // compares this with what it loaded to decide on a fresh load.
+            'ads' => [
+                'enabled' => $adsEnabled,
+                'viewer' => $adsEnabled && AdSense::viewerAllowed(),
+                'pages' => AdSense::publicPages(),
+            ],
             'locale' => app()->getLocale(),
             'locales' => Locales::supported(),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',

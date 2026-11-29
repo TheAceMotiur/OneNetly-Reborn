@@ -76,6 +76,7 @@
                 {{-- Google AdSense Auto ads. Google places the ads; no ad units are needed. --}}
                 <script
                     async
+                    data-onenetly-ads
                     src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ \App\Support\AdSense::clientId() }}"
                     crossorigin="anonymous"
                 ></script>

@@ -38,6 +38,7 @@ export type WidgetPayload = {
     name: string;
     type: string;
     config: Record<string, string | number | boolean>;
+    paused: boolean;
     snippet: string;
     preview: string;
     watermark: boolean;

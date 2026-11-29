@@ -85,6 +85,125 @@ const errorMessages = computed(() => Object.values(form.errors));
 const accentLabel = (key: string): string =>
     key.charAt(0).toUpperCase() + key.slice(1);
 
+/**
+ * The details recruiters scan for, mirroring the server's completeness check
+ * so the checklist updates while the user types.
+ */
+const hasEntries = (entries: unknown[]): boolean =>
+    entries.some(
+        (entry) =>
+            entry !== null &&
+            typeof entry === 'object' &&
+            Object.values(entry as Record<string, unknown>).some(
+                (value) => typeof value === 'string' && value.trim() !== '',
+            ),
+    );
+
+type NextStep = { key: string; label: string; hint: string; target: string };
+
+const nextSteps = computed<NextStep[]>(() => {
+    const basics = form.content.basics;
+    const steps: NextStep[] = [];
+
+    if (basics.name.trim() === '') {
+        steps.push({
+            key: 'name',
+            label: 'Add your full name',
+            hint: 'The header of every resume needs it.',
+            target: 'resume-name',
+        });
+    }
+
+    if (basics.headline.trim() === '') {
+        steps.push({
+            key: 'headline',
+            label: 'Add a professional title',
+            hint: 'For example “Senior Backend Engineer”.',
+            target: 'resume-headline',
+        });
+    }
+
+    if (basics.email.trim() === '' && basics.phone.trim() === '') {
+        steps.push({
+            key: 'contact',
+            label: 'Add an email or phone',
+            hint: 'Recruiters need one way to reach you.',
+            target: 'resume-email',
+        });
+    }
+
+    if (basics.summary.trim() === '') {
+        steps.push({
+            key: 'summary',
+            label: 'Write a short summary',
+            hint: 'Two or three sentences on what you do best.',
+            target: 'resume-summary',
+        });
+    }
+
+    if (!hasEntries(form.content.experience)) {
+        steps.push({
+            key: 'experience',
+            label: 'Add a role',
+            hint: 'Start with your most recent job.',
+            target: 'resume-experience',
+        });
+    }
+
+    if (!hasEntries(form.content.education)) {
+        steps.push({
+            key: 'education',
+            label: 'Add education',
+            hint: 'Courses and bootcamps count too.',
+            target: 'resume-education',
+        });
+    }
+
+    if (!hasEntries(form.content.skills)) {
+        steps.push({
+            key: 'skills',
+            label: 'List your skills',
+            hint: 'Group them so they are easy to scan.',
+            target: 'resume-skills',
+        });
+    }
+
+    if (
+        !hasEntries(form.content.projects) &&
+        !hasEntries(form.content.certifications)
+    ) {
+        steps.push({
+            key: 'proof',
+            label: 'Add a project or certification',
+            hint: 'Concrete work makes the resume credible.',
+            target: 'resume-projects',
+        });
+    }
+
+    return steps;
+});
+
+const resumeScore = computed(() =>
+    Math.round(((8 - nextSteps.value.length) / 8) * 100),
+);
+
+function jumpTo(target: string): void {
+    const element = document.getElementById(target);
+
+    if (!element) {
+        return;
+    }
+
+    element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    if (
+        element instanceof HTMLInputElement ||
+        element instanceof HTMLTextAreaElement
+    ) {
+        element.focus({ preventScroll: true });
+    }
+}
+
 function save(): void {
     form.patch(`/resumes/${props.resume.id}`, { preserveScroll: true });
 }
@@ -313,6 +432,62 @@ function moveEntry(
             </ul>
         </div>
 
+        <Card
+            v-if="nextSteps.length"
+            class="border-amber-200/70 bg-amber-50/50 dark:border-amber-500/30 dark:bg-amber-500/5"
+        >
+            <CardHeader class="pb-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <CardTitle class="text-base">Finish your resume</CardTitle>
+                    <span class="text-xs font-medium text-muted-foreground">
+                        {{ resumeScore }}% ready
+                    </span>
+                </div>
+                <p class="text-sm text-muted-foreground">
+                    Recruiters look for these details first. Pick one to jump
+                    straight to the field.
+                </p>
+                <div
+                    class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-amber-200/60 dark:bg-amber-500/20"
+                >
+                    <div
+                        class="h-full rounded-full bg-amber-500 transition-all"
+                        :style="{ width: `${resumeScore}%` }"
+                    />
+                </div>
+            </CardHeader>
+            <CardContent class="grid gap-2 sm:grid-cols-2">
+                <button
+                    v-for="step in nextSteps"
+                    :key="step.key"
+                    type="button"
+                    class="flex items-start gap-2 rounded-lg border border-amber-200/70 bg-background/60 p-3 text-left transition hover:border-amber-400"
+                    @click="jumpTo(step.target)"
+                >
+                    <span
+                        class="mt-1 size-3.5 shrink-0 rounded-full border border-amber-500/60"
+                    />
+                    <span class="min-w-0">
+                        <span class="block text-sm font-medium">
+                            {{ step.label }}
+                        </span>
+                        <span class="block text-xs text-muted-foreground">
+                            {{ step.hint }}
+                        </span>
+                    </span>
+                </button>
+            </CardContent>
+        </Card>
+
+        <p
+            v-else
+            class="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+        >
+            <Check class="size-4 shrink-0" />
+            Everything a recruiter expects is here. Print it or share the link
+            when you are ready.
+        </p>
+
         <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
             <div class="space-y-4">
                 <Card>
@@ -509,7 +684,7 @@ function moveEntry(
                     </CardContent>
                 </Card>
 
-                <Card>
+                <Card id="resume-experience" class="scroll-mt-24">
                     <CardHeader class="flex flex-row items-center justify-between">
                         <CardTitle class="text-base">Experience</CardTitle>
                         <Button
@@ -673,7 +848,7 @@ function moveEntry(
                     </CardContent>
                 </Card>
 
-                <Card>
+                <Card id="resume-education" class="scroll-mt-24">
                     <CardHeader class="flex flex-row items-center justify-between">
                         <CardTitle class="text-base">Education</CardTitle>
                         <Button
@@ -821,7 +996,7 @@ function moveEntry(
                     </CardContent>
                 </Card>
 
-                <Card>
+                <Card id="resume-skills" class="scroll-mt-24">
                     <CardHeader class="flex flex-row items-center justify-between">
                         <CardTitle class="text-base">Skills</CardTitle>
                         <Button
@@ -910,7 +1085,7 @@ function moveEntry(
                     </CardContent>
                 </Card>
 
-                <Card>
+                <Card id="resume-projects" class="scroll-mt-24">
                     <CardHeader class="flex flex-row items-center justify-between">
                         <CardTitle class="text-base">Projects</CardTitle>
                         <Button

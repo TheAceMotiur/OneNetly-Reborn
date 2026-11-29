@@ -18,6 +18,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('widgets/{widget}', [WidgetController::class, 'update'])
         ->whereNumber('widget')
         ->name('widgets.update');
+    Route::patch('widgets/{widget}/toggle', [WidgetController::class, 'toggle'])
+        ->whereNumber('widget')
+        ->name('widgets.toggle');
     Route::delete('widgets/{widget}', [WidgetController::class, 'destroy'])
         ->whereNumber('widget')
         ->name('widgets.destroy');

@@ -365,3 +365,42 @@ test('unknown targeting values are rejected', function () {
         ]),
     ])->assertSessionHasErrors(['config.behaviour_device', 'config.behaviour_frequency']);
 });
+
+test('owners can pause and resume a widget from the gallery', function () {
+    $user = User::factory()->create();
+    $widget = Widget::factory()->for($user)->ofType('announcement-bar')->create();
+
+    $this->actingAs($user)->patch(route('widgets.toggle', $widget))->assertRedirect();
+
+    $widget->refresh();
+
+    expect($widget->configuration()['behaviour_paused'])->toBeTrue()
+        ->and($widget->configuration()['message'])->not->toBeEmpty()
+        ->and($widget->payload()['paused'])->toBeTrue();
+
+    $this->actingAs($user)->patch(route('widgets.toggle', $widget))->assertRedirect();
+
+    expect($widget->refresh()->configuration()['behaviour_paused'])->toBeFalse();
+});
+
+test('the gallery payload marks paused widgets so they can be filtered', function () {
+    $user = User::factory()->create();
+    $paused = Widget::factory()->for($user)->ofType('countdown')->create();
+    $live = Widget::factory()->for($user)->ofType('social-share')->create();
+
+    $paused->update(['config' => [...$paused->configuration(), 'behaviour_paused' => true]]);
+
+    expect($paused->payload()['paused'])->toBeTrue()
+        ->and($live->payload()['paused'])->toBeFalse();
+});
+
+test('users cannot pause another users widget', function () {
+    $widget = Widget::factory()->create();
+    $intruder = User::factory()->create();
+
+    $this->actingAs($intruder)
+        ->patch(route('widgets.toggle', $widget))
+        ->assertForbidden();
+
+    expect($widget->refresh()->configuration()['behaviour_paused'])->toBeFalse();
+});
