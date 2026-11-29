@@ -172,6 +172,16 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * The business facts the AI assistant may use.
+     *
+     * @return HasMany<BusinessKnowledge, $this>
+     */
+    public function knowledge(): HasMany
+    {
+        return $this->hasMany(BusinessKnowledge::class)->latest('id');
+    }
+
+    /**
      * The resumes the user has built.
      *
      * @return HasMany<Resume, $this>

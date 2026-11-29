@@ -1,6 +1,10 @@
 <?php
 
+use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\AdsTxtController;
+use App\Http\Controllers\Ai\AssistantController;
+use App\Http\Controllers\Ai\FeedbackController;
+use App\Http\Controllers\Ai\KnowledgeController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AnalyticsExportController;
 use App\Http\Controllers\DashboardController;
@@ -17,6 +21,20 @@ Route::inertia('/', 'Welcome')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::post('ai/assist', AssistantController::class)
+        ->middleware('throttle:10,1')
+        ->name('ai.assist');
+    Route::post('ai/assist/stream', [AssistantController::class, 'stream'])
+        ->middleware('throttle:10,1')
+        ->name('ai.assist.stream');
+    Route::post('ai/feedback', FeedbackController::class)
+        ->middleware('throttle:60,1')
+        ->name('ai.feedback');
+
+    Route::get('knowledge', [KnowledgeController::class, 'index'])->name('knowledge.index');
+    Route::post('knowledge', [KnowledgeController::class, 'store'])->name('knowledge.store');
+    Route::patch('knowledge/{entry}', [KnowledgeController::class, 'update'])->name('knowledge.update');
+    Route::delete('knowledge/{entry}', [KnowledgeController::class, 'destroy'])->name('knowledge.destroy');
     Route::get('analytics', AnalyticsController::class)->name('analytics');
     Route::get('analytics/export', AnalyticsExportController::class)->name('analytics.export');
     Route::get('purchases', [PurchaseController::class, 'index'])->name('purchases.index');
@@ -33,6 +51,7 @@ Route::get('robots.txt', [SitemapController::class, 'robots'])->name('robots');
 Route::get('ads.txt', AdsTxtController::class)->name('ads.txt');
 
 Route::middleware(['auth'])->group(function () {
+    Route::post('impersonation/stop', [ImpersonationController::class, 'destroy'])->name('impersonation.stop');
     Route::post('purchase', [PurchaseController::class, 'store'])->name('purchase.store');
     Route::post('purchase/trial/{plan}', [PurchaseController::class, 'trial'])->name('purchase.trial');
     Route::get('purchase/return/{purchase}', [PurchaseController::class, 'getReturn'])->name('purchase.return');

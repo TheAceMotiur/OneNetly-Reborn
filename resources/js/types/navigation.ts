@@ -11,5 +11,7 @@ export type NavItem = {
     href: NonNullable<InertiaLinkProps['href']>;
     icon?: LucideIcon;
     isActive?: boolean;
+    /** A small counter, such as unread messages, shown on the right. */
+    badge?: number;
     children?: NavItem[];
 };

@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Controllers\Admin\AiCredentialController;
 use App\Http\Controllers\Admin\AnalyticsController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\PlanCouponController;
 use App\Http\Controllers\Admin\ProfileController;
@@ -21,6 +23,7 @@ Route::middleware(['auth', 'verified', 'admin'])
         Route::get('users', [UserController::class, 'index'])->name('users.index');
         Route::patch('users/{user}/admin', [UserController::class, 'update'])->name('users.update');
         Route::post('users/{user}/plan', [UserController::class, 'assignPlan'])->name('users.plan');
+        Route::post('users/{user}/impersonate', [ImpersonationController::class, 'store'])->name('users.impersonate');
 
         Route::get('profiles', [ProfileController::class, 'index'])->name('profiles.index');
         Route::patch('profiles/{profile}', [ProfileController::class, 'update'])->name('profiles.update');
@@ -41,4 +44,9 @@ Route::middleware(['auth', 'verified', 'admin'])
 
         Route::get('settings', [SettingsController::class, 'edit'])->name('settings.edit');
         Route::patch('settings', [SettingsController::class, 'update'])->name('settings.update');
+
+        Route::post('ai-credentials', [AiCredentialController::class, 'store'])->name('ai-credentials.store');
+        Route::post('ai-credentials/{credential}/move', [AiCredentialController::class, 'move'])->name('ai-credentials.move');
+        Route::post('ai-credentials/{credential}/unfreeze', [AiCredentialController::class, 'unfreeze'])->name('ai-credentials.unfreeze');
+        Route::delete('ai-credentials/{credential}', [AiCredentialController::class, 'destroy'])->name('ai-credentials.destroy');
     });

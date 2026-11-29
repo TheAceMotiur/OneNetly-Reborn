@@ -145,7 +145,7 @@ const appName = computed(() => String(usePage().props.name ?? ''));
         <div class="flex flex-wrap items-start justify-between gap-4">
             <Heading
                 title="Page blocks"
-                description="Add headings, text, images and videos between your bio and your links"
+                description="Add headings, text, images, videos, a contact form or an email signup to your page"
             />
             <div class="flex flex-wrap items-center gap-2">
                 <select
@@ -295,6 +295,13 @@ const appName = computed(() => String(usePage().props.name ?? ''));
                     </p>
                     <p v-else-if="block.type === 'divider'" class="text-sm text-muted-foreground">
                         A horizontal divider
+                    </p>
+                    <p v-else-if="block.type === 'contact'" class="text-sm text-muted-foreground">
+                        Contact form — visitor messages are emailed to you and
+                        saved in your inbox
+                    </p>
+                    <p v-else-if="block.type === 'subscribe'" class="text-sm text-muted-foreground">
+                        Email signup — visitors join your subscriber list
                     </p>
                     <div v-else class="space-y-1">
                         <p class="truncate text-sm text-muted-foreground">

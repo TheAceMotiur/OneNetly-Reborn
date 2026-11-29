@@ -104,6 +104,42 @@ test('admins can update settings', function () {
     ]);
 });
 
+test('ai provider keys stay encrypted and are never exposed', function () {
+    $admin = User::factory()->create(['is_admin' => true]);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.settings.update'), settingsPayload([
+            'ai_enabled' => true,
+            'ai_provider' => 'openrouter',
+            'google_ai_api_key' => 'google-secret',
+            'openrouter_api_key' => 'router-secret',
+            'ai_daily_limit' => 25,
+        ]))
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $stored = DB::table('settings')->where('key', 'openrouter_api_key')->value('value');
+    $settings = app(SettingsService::class);
+
+    expect($stored)->toBeString()
+        ->and($stored)->not->toBe('router-secret')
+        ->and($settings->get('openrouter_api_key'))->toBe('router-secret')
+        ->and($settings->get('google_ai_api_key'))->toBe('google-secret')
+        ->and($settings->bool('ai_enabled'))->toBeTrue()
+        ->and($settings->get('ai_provider'))->toBe('openrouter')
+        ->and($settings->get('ai_daily_limit'))->toBe(25);
+
+    $this->actingAs($admin)
+        ->get(route('admin.settings.edit'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('settings.google_ai_api_key', '')
+            ->where('settings.openrouter_api_key', '')
+            ->where('googleAiKeySet', true)
+            ->where('openRouterKeySet', true)
+            ->has('groups.ai'));
+});
+
 test('settings are validated', function () {
     $admin = User::factory()->create(['is_admin' => true]);
 

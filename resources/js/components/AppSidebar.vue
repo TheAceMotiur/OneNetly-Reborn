@@ -4,6 +4,7 @@ import {
     BarChart3,
     Bird,
     Blocks,
+    BookOpen,
     Camera,
     ExternalLink,
     FileText,
@@ -44,6 +45,9 @@ const page = usePage();
 const isAdmin = computed(() => Boolean(page.props.auth.user?.is_admin));
 const availableTools = computed<string[]>(() => {
     return (page.props.subscribedTools as string[] | undefined) ?? [];
+});
+const alerts = computed<Record<string, number>>(() => {
+    return (page.props.alerts as Record<string, number> | undefined) ?? {};
 });
 
 const automationNavItems = computed<NavItem[]>(() => {
@@ -125,9 +129,15 @@ const workspaceNavItems = computed<NavItem[]>(() => [
         icon: FileText,
     },
     {
+        title: 'Business facts',
+        href: '/knowledge',
+        icon: BookOpen,
+    },
+    {
         title: 'Widgets',
         href: '/widgets',
         icon: Blocks,
+        badge: alerts.value.widgets_paused,
         children: [
             { title: 'All widgets', href: '/widgets' },
             {
@@ -146,7 +156,7 @@ const workspaceNavItems = computed<NavItem[]>(() => [
     },
 ]);
 
-const insightNavItems: NavItem[] = [
+const insightNavItems = computed<NavItem[]>(() => [
     {
         title: 'Analytics',
         href: analytics(),
@@ -156,13 +166,14 @@ const insightNavItems: NavItem[] = [
         title: 'Inbox',
         href: '/inbox',
         icon: Inbox,
+        badge: alerts.value.inbox,
     },
     {
         title: 'Purchases',
         href: purchasesIndex(),
         icon: Receipt,
     },
-];
+]);
 
 const adminNavItems: NavItem[] = [
     {
@@ -189,7 +200,11 @@ const adminNavItems: NavItem[] = [
 
         <SidebarContent>
             <NavMain :items="workspaceNavItems" label="Workspace" />
-            <NavMain :items="automationNavItems" label="Automations" />
+            <NavMain
+                :items="automationNavItems"
+                label="Automations"
+                :badge="alerts.automations_failed"
+            />
             <NavMain :items="insightNavItems" label="Insights" />
             <NavMain
                 v-if="isAdmin"

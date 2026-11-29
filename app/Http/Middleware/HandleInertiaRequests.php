@@ -2,8 +2,13 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Controllers\Admin\ImpersonationController;
+use App\Models\User;
+use App\Services\Ai\AiAssistant;
+use App\Services\Ai\AiQuota;
 use App\Support\AdSense;
 use App\Support\Locales;
+use App\Support\WorkspaceAlerts;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -56,6 +61,50 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'subscribedTools' => fn (): array => $request->user()?->availableTools() ?? [],
+            'alerts' => fn (): array => WorkspaceAlerts::for($request->user()),
+            // Writing assistants only appear once an administrator has enabled
+            // one and saved its key.
+            'ai' => fn (): bool => app(AiAssistant::class)->enabled(),
+            'aiUsage' => function () use ($request): ?array {
+                $user = $request->user();
+
+                if (! $user instanceof User || ! app(AiAssistant::class)->enabled()) {
+                    return null;
+                }
+
+                return app(AiQuota::class)->snapshot($user);
+            },
+            'locales' => fn (): array => Locales::supported(),
+            'announcement' => function () use ($request): ?array {
+                if ($request->user() === null || ! setting('announcement_enabled')) {
+                    return null;
+                }
+
+                $message = trim((string) setting('announcement_message', ''));
+
+                if ($message === '') {
+                    return null;
+                }
+
+                $tone = (string) setting('announcement_tone', 'info');
+
+                return [
+                    'message' => $message,
+                    'tone' => in_array($tone, ['info', 'success', 'warning'], true) ? $tone : 'info',
+                ];
+            },
+            'impersonation' => function () use ($request): ?array {
+                $adminId = $request->session()->get(ImpersonationController::SESSION_KEY);
+
+                if ($adminId === null) {
+                    return null;
+                }
+
+                return [
+                    'admin_name' => User::query()->whereKey($adminId)->value('name') ?? __('An administrator'),
+                    'stop_url' => route('impersonation.stop'),
+                ];
+            },
             // The AdSense loader only renders with the document, so the client
             // compares this with what it loaded to decide on a fresh load.
             'ads' => [

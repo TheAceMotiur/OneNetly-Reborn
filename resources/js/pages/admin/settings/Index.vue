@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
-import { Save } from '@lucide/vue';
+import { Head, router, useForm } from '@inertiajs/vue3';
+import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from '@lucide/vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,24 @@ type SettingsValues = {
     support_email: string | null;
     footer_text: string | null;
     meta_description: string | null;
+    announcement_enabled: boolean;
+    announcement_message: string | null;
+    announcement_tone: string;
+    ai_enabled: boolean;
+    ai_provider: string;
+    google_ai_api_key: string | null;
+    google_ai_model: string | null;
+    openrouter_api_key: string | null;
+    openrouter_model: string | null;
+    ai_daily_limit: number | null;
+    ai_limit_free: number | null;
+    ai_limit_pro: number | null;
+    ai_limit_premium: number | null;
+    ai_budget_usd: string | null;
+    ai_input_price: string | null;
+    ai_output_price: string | null;
+    ai_brand_voice: string | null;
+    ai_banned_claims: string | null;
     legal_name: string | null;
     legal_address: string | null;
     legal_phone: string | null;
@@ -58,9 +76,24 @@ type SettingsValues = {
     twitter_client_secret: string | null;
 };
 
+type AiCredentialRow = {
+    id: number;
+    provider: string;
+    label: string | null;
+    model: string | null;
+    masked_key: string;
+    is_frozen: boolean;
+    frozen_until: string | null;
+    frozen_reason: string | null;
+    last_error: string | null;
+    last_used_at: string | null;
+    position: number;
+};
+
 const props = defineProps<{
     groups: Record<string, { label: string; description: string }>;
     settings: SettingsValues;
+    aiCredentials: AiCredentialRow[];
     mailPasswordSet: boolean;
     textbeeKeySet: boolean;
     textbeeWebhookSet: boolean;
@@ -71,6 +104,8 @@ const props = defineProps<{
     instagramVerifyTokenSet: boolean;
     instagramAppSecretSet: boolean;
     twitterClientSecretSet: boolean;
+    googleAiKeySet: boolean;
+    openRouterKeySet: boolean;
 }>();
 
 defineOptions({
@@ -87,21 +122,34 @@ const form = useForm({
     support_email: props.settings.support_email ?? '',
     footer_text: props.settings.footer_text ?? '',
     meta_description: props.settings.meta_description ?? '',
+    announcement_enabled: Boolean(props.settings.announcement_enabled),
+    announcement_message: props.settings.announcement_message ?? '',
+    announcement_tone: props.settings.announcement_tone ?? 'info',
+    ai_enabled: Boolean(props.settings.ai_enabled),
+    ai_provider: props.settings.ai_provider ?? 'google',
+    google_ai_api_key: '',
+    google_ai_model: props.settings.google_ai_model ?? 'gemini-2.5-flash',
+    openrouter_api_key: '',
+    openrouter_model:
+        props.settings.openrouter_model ?? 'google/gemini-2.5-flash',
+    ai_daily_limit: props.settings.ai_daily_limit ?? 40,
+    ai_limit_free: props.settings.ai_limit_free ?? '',
+    ai_limit_pro: props.settings.ai_limit_pro ?? 120,
+    ai_limit_premium: props.settings.ai_limit_premium ?? 400,
+    ai_budget_usd: props.settings.ai_budget_usd ?? '0',
+    ai_input_price: props.settings.ai_input_price ?? '0.30',
+    ai_output_price: props.settings.ai_output_price ?? '2.50',
+    ai_brand_voice: props.settings.ai_brand_voice ?? '',
+    ai_banned_claims: props.settings.ai_banned_claims ?? '',
     legal_name: props.settings.legal_name ?? '',
     legal_address: props.settings.legal_address ?? '',
     legal_phone: props.settings.legal_phone ?? '',
     commercial_registration: props.settings.commercial_registration ?? '',
     ecommerce_license: props.settings.ecommerce_license ?? '',
     default_locale: props.settings.default_locale ?? 'en',
-    language_arabic_enabled: Boolean(
-        props.settings.language_arabic_enabled,
-    ),
-    language_bengali_enabled: Boolean(
-        props.settings.language_bengali_enabled,
-    ),
-    language_spanish_enabled: Boolean(
-        props.settings.language_spanish_enabled,
-    ),
+    language_arabic_enabled: Boolean(props.settings.language_arabic_enabled),
+    language_bengali_enabled: Boolean(props.settings.language_bengali_enabled),
+    language_spanish_enabled: Boolean(props.settings.language_spanish_enabled),
     payments_enabled: Boolean(props.settings.payments_enabled),
     paypal_email: props.settings.paypal_email ?? '',
     paypal_me_username: props.settings.paypal_me_username ?? '',
@@ -137,6 +185,49 @@ const form = useForm({
     twitter_client_id: props.settings.twitter_client_id ?? '',
     twitter_client_secret: '',
 });
+
+const credentialForm = useForm({
+    provider: 'google',
+    label: '',
+    model: '',
+    api_key: '',
+});
+
+function addCredential(): void {
+    credentialForm.post('/admin/ai-credentials', {
+        preserveScroll: true,
+        onSuccess: () => credentialForm.reset('label', 'model', 'api_key'),
+    });
+}
+
+function moveCredential(
+    credential: AiCredentialRow,
+    direction: 'up' | 'down',
+): void {
+    router.post(
+        `/admin/ai-credentials/${credential.id}/move`,
+        { direction },
+        { preserveScroll: true },
+    );
+}
+
+function unfreezeCredential(credential: AiCredentialRow): void {
+    router.post(
+        `/admin/ai-credentials/${credential.id}/unfreeze`,
+        {},
+        { preserveScroll: true },
+    );
+}
+
+function removeCredential(credential: AiCredentialRow): void {
+    router.delete(`/admin/ai-credentials/${credential.id}`, {
+        preserveScroll: true,
+    });
+}
+
+function formatDate(value: string | null): string {
+    return value ? new Date(value).toLocaleString() : '';
+}
 
 function save(): void {
     form.patch('/admin/settings', { preserveScroll: true });
@@ -174,9 +265,14 @@ function save(): void {
                 <CardContent class="space-y-5">
                     <div class="grid gap-2">
                         <Label for="site_name">Site name</Label>
-                        <Input id="site_name" v-model="form.site_name" required />
+                        <Input
+                            id="site_name"
+                            v-model="form.site_name"
+                            required
+                        />
                         <p class="text-sm text-muted-foreground">
-                            Shown in the sidebar, page titles and marketing pages.
+                            Shown in the sidebar, page titles and marketing
+                            pages.
                         </p>
                         <InputError :message="form.errors.site_name" />
                     </div>
@@ -216,6 +312,500 @@ function save(): void {
                             Default description used by search engines.
                         </p>
                         <InputError :message="form.errors.meta_description" />
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle class="text-base">
+                        {{ props.groups.platform.label }}
+                    </CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        {{ props.groups.platform.description }}
+                    </p>
+                </CardHeader>
+                <CardContent class="space-y-5">
+                    <label class="flex items-start gap-3 rounded-lg border p-4">
+                        <input
+                            v-model="form.announcement_enabled"
+                            type="checkbox"
+                            class="mt-0.5 size-4 rounded border-input"
+                        />
+                        <span class="space-y-1">
+                            <span class="block text-sm font-medium">
+                                Show the notice
+                            </span>
+                            <span class="block text-sm text-muted-foreground">
+                                Appears at the top of every signed-in workspace.
+                                Each customer can dismiss it.
+                            </span>
+                        </span>
+                    </label>
+                    <InputError :message="form.errors.announcement_enabled" />
+
+                    <div class="grid gap-2">
+                        <Label for="announcement_message">Notice text</Label>
+                        <textarea
+                            id="announcement_message"
+                            v-model="form.announcement_message"
+                            rows="3"
+                            maxlength="300"
+                            placeholder="Scheduled maintenance on Friday from 2 to 3 AM."
+                            class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Keep it short and operational. Leave blank to hide
+                            the notice without turning it off.
+                        </p>
+                        <InputError
+                            :message="form.errors.announcement_message"
+                        />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="announcement_tone">Tone</Label>
+                        <select
+                            id="announcement_tone"
+                            v-model="form.announcement_tone"
+                            class="h-9 w-full max-w-xs rounded-md border border-input bg-transparent px-3 text-sm"
+                        >
+                            <option value="info">Info (blue)</option>
+                            <option value="success">Success (green)</option>
+                            <option value="warning">Warning (amber)</option>
+                        </select>
+                        <InputError :message="form.errors.announcement_tone" />
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle class="text-base">
+                        {{ props.groups.ai.label }}
+                    </CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        {{ props.groups.ai.description }}
+                    </p>
+                </CardHeader>
+                <CardContent class="space-y-5">
+                    <label class="flex items-start gap-3 rounded-lg border p-4">
+                        <input
+                            v-model="form.ai_enabled"
+                            type="checkbox"
+                            class="mt-0.5 size-4 rounded border-input"
+                        />
+                        <span class="space-y-1">
+                            <span class="block text-sm font-medium">
+                                Enable writing assistants
+                            </span>
+                            <span class="block text-sm text-muted-foreground">
+                                Adds “Write with AI” to the bio editor, WhatsApp
+                                replies and email campaigns. Requests use your
+                                provider key and are capped per customer.
+                            </span>
+                        </span>
+                    </label>
+                    <InputError :message="form.errors.ai_enabled" />
+
+                    <div class="space-y-3 rounded-lg border p-4">
+                        <div class="space-y-1">
+                            <p class="text-sm font-medium">
+                                API keys and order
+                            </p>
+                            <p class="text-sm text-muted-foreground">
+                                Keys are tried from top to bottom. When one runs
+                                out of provider quota it sleeps for 24 hours and
+                                the next key answers.
+                            </p>
+                        </div>
+
+                        <ul
+                            v-if="props.aiCredentials.length"
+                            class="space-y-2"
+                        >
+                            <li
+                                v-for="(credential, index) in props.aiCredentials"
+                                :key="credential.id"
+                                class="flex flex-wrap items-center gap-3 rounded-md border px-3 py-2 text-sm"
+                            >
+                                <span class="w-5 text-xs text-muted-foreground">
+                                    {{ index + 1 }}
+                                </span>
+                                <span class="font-medium">
+                                    {{
+                                        credential.provider === 'google'
+                                            ? 'Google AI Studio'
+                                            : 'OpenRouter'
+                                    }}
+                                </span>
+                                <span
+                                    v-if="credential.label"
+                                    class="text-muted-foreground"
+                                >
+                                    {{ credential.label }}
+                                </span>
+                                <span
+                                    class="font-mono text-xs text-muted-foreground"
+                                >
+                                    {{ credential.masked_key }}
+                                </span>
+                                <span
+                                    v-if="credential.model"
+                                    class="text-xs text-muted-foreground"
+                                >
+                                    {{ credential.model }}
+                                </span>
+                                <span
+                                    v-if="credential.is_frozen"
+                                    class="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800"
+                                >
+                                    Cooling down until
+                                    {{ formatDate(credential.frozen_until) }}
+                                </span>
+
+                                <div
+                                    class="ml-auto flex items-center gap-1"
+                                >
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        :disabled="index === 0"
+                                        @click="moveCredential(credential, 'up')"
+                                    >
+                                        <ArrowUp class="size-4" />
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        :disabled="
+                                            index ===
+                                            props.aiCredentials.length - 1
+                                        "
+                                        @click="
+                                            moveCredential(credential, 'down')
+                                        "
+                                    >
+                                        <ArrowDown class="size-4" />
+                                    </Button>
+                                    <Button
+                                        v-if="credential.is_frozen"
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        @click="unfreezeCredential(credential)"
+                                    >
+                                        Unfreeze
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        @click="removeCredential(credential)"
+                                    >
+                                        <Trash2 class="size-4" />
+                                    </Button>
+                                </div>
+                            </li>
+                        </ul>
+
+                        <p v-else class="text-sm text-muted-foreground">
+                            No keys yet. The two key fields below are used until
+                            you add one here.
+                        </p>
+
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <div class="grid gap-2">
+                                <Label for="credential_provider">
+                                    Provider
+                                </Label>
+                                <select
+                                    id="credential_provider"
+                                    v-model="credentialForm.provider"
+                                    class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                                >
+                                    <option value="google">
+                                        Google AI Studio
+                                    </option>
+                                    <option value="openrouter">
+                                        OpenRouter
+                                    </option>
+                                </select>
+                                <InputError
+                                    :message="credentialForm.errors.provider"
+                                />
+                            </div>
+                            <div class="grid gap-2">
+                                <Label for="credential_label">Label</Label>
+                                <Input
+                                    id="credential_label"
+                                    v-model="credentialForm.label"
+                                    placeholder="Work key"
+                                />
+                                <InputError
+                                    :message="credentialForm.errors.label"
+                                />
+                            </div>
+                            <div class="grid gap-2">
+                                <Label for="credential_model">Model</Label>
+                                <Input
+                                    id="credential_model"
+                                    v-model="credentialForm.model"
+                                    placeholder="gemini-2.5-flash"
+                                />
+                                <p class="text-xs text-muted-foreground">
+                                    Blank uses the provider default.
+                                </p>
+                                <InputError
+                                    :message="credentialForm.errors.model"
+                                />
+                            </div>
+                            <div class="grid gap-2">
+                                <Label for="credential_key">API key</Label>
+                                <Input
+                                    id="credential_key"
+                                    v-model="credentialForm.api_key"
+                                    type="password"
+                                    autocomplete="new-password"
+                                    placeholder="Paste the key"
+                                />
+                                <InputError
+                                    :message="credentialForm.errors.api_key"
+                                />
+                            </div>
+                        </div>
+
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            :disabled="credentialForm.processing"
+                            @click="addCredential"
+                        >
+                            <Plus class="size-4" />
+                            Add key
+                        </Button>
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="ai_provider">Provider</Label>
+                        <select
+                            id="ai_provider"
+                            v-model="form.ai_provider"
+                            class="h-9 w-full max-w-xs rounded-md border border-input bg-transparent px-3 text-sm"
+                        >
+                            <option value="google">
+                                Google AI Studio (Gemini)
+                            </option>
+                            <option value="openrouter">OpenRouter</option>
+                        </select>
+                        <p class="text-sm text-muted-foreground">
+                            Used only while the key rotation above is empty.
+                            Once keys are listed, their order decides which is
+                            tried first.
+                        </p>
+                        <InputError :message="form.errors.ai_provider" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="google_ai_api_key">
+                            Google AI Studio API key
+                        </Label>
+                        <Input
+                            id="google_ai_api_key"
+                            v-model="form.google_ai_api_key"
+                            type="password"
+                            autocomplete="new-password"
+                            :placeholder="
+                                props.googleAiKeySet
+                                    ? 'A key is saved — leave blank to keep it'
+                                    : 'Paste the key from Google AI Studio'
+                            "
+                        />
+                        <InputError :message="form.errors.google_ai_api_key" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="google_ai_model">Gemini model</Label>
+                        <Input
+                            id="google_ai_model"
+                            v-model="form.google_ai_model"
+                            placeholder="gemini-2.5-flash"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Any model that supports generateContent. Leave blank
+                            to use gemini-2.5-flash.
+                        </p>
+                        <InputError :message="form.errors.google_ai_model" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="openrouter_api_key">
+                            OpenRouter API key
+                        </Label>
+                        <Input
+                            id="openrouter_api_key"
+                            v-model="form.openrouter_api_key"
+                            type="password"
+                            autocomplete="new-password"
+                            :placeholder="
+                                props.openRouterKeySet
+                                    ? 'A key is saved — leave blank to keep it'
+                                    : 'Paste the key from openrouter.ai/keys'
+                            "
+                        />
+                        <InputError :message="form.errors.openrouter_api_key" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="openrouter_model">OpenRouter model</Label>
+                        <Input
+                            id="openrouter_model"
+                            v-model="form.openrouter_model"
+                            placeholder="google/gemini-2.5-flash"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Any OpenRouter model slug, such as
+                            google/gemini-2.5-flash or ~openai/gpt-latest.
+                        </p>
+                        <InputError :message="form.errors.openrouter_model" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="ai_daily_limit"
+                            >Daily requests per customer</Label
+                        >
+                        <Input
+                            id="ai_daily_limit"
+                            v-model.number="form.ai_daily_limit"
+                            type="number"
+                            min="1"
+                            max="500"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Administrators are not capped. The limit resets at
+                            midnight.
+                        </p>
+                        <InputError :message="form.errors.ai_daily_limit" />
+                    </div>
+
+                    <div class="grid gap-4 sm:grid-cols-3">
+                        <div class="grid gap-2">
+                            <Label for="ai_limit_free">Free plan / day</Label>
+                            <Input
+                                id="ai_limit_free"
+                                v-model.number="form.ai_limit_free"
+                                type="number"
+                                min="0"
+                                max="1000"
+                                placeholder="Uses the fallback"
+                            />
+                            <InputError :message="form.errors.ai_limit_free" />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="ai_limit_pro">Plus plan / day</Label>
+                            <Input
+                                id="ai_limit_pro"
+                                v-model.number="form.ai_limit_pro"
+                                type="number"
+                                min="0"
+                                max="1000"
+                            />
+                            <InputError :message="form.errors.ai_limit_pro" />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="ai_limit_premium">Pro plan / day</Label>
+                            <Input
+                                id="ai_limit_premium"
+                                v-model.number="form.ai_limit_premium"
+                                type="number"
+                                min="0"
+                                max="5000"
+                            />
+                            <InputError
+                                :message="form.errors.ai_limit_premium"
+                            />
+                        </div>
+                    </div>
+                    <p class="text-sm text-muted-foreground">
+                        Each plan gets its own daily allowance. 0 means
+                        unlimited, and a blank free-plan value uses the fallback
+                        above.
+                    </p>
+
+                    <div class="grid gap-4 sm:grid-cols-3">
+                        <div class="grid gap-2">
+                            <Label for="ai_budget_usd"
+                                >Monthly budget (USD)</Label
+                            >
+                            <Input
+                                id="ai_budget_usd"
+                                v-model="form.ai_budget_usd"
+                                inputmode="decimal"
+                                placeholder="0"
+                            />
+                            <p class="text-xs text-muted-foreground">
+                                0 disables the ceiling.
+                            </p>
+                            <InputError :message="form.errors.ai_budget_usd" />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="ai_input_price"
+                                >Input $/1M tokens</Label
+                            >
+                            <Input
+                                id="ai_input_price"
+                                v-model="form.ai_input_price"
+                                inputmode="decimal"
+                            />
+                            <InputError :message="form.errors.ai_input_price" />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="ai_output_price"
+                                >Output $/1M tokens</Label
+                            >
+                            <Input
+                                id="ai_output_price"
+                                v-model="form.ai_output_price"
+                                inputmode="decimal"
+                            />
+                            <InputError
+                                :message="form.errors.ai_output_price"
+                            />
+                        </div>
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="ai_brand_voice">Brand voice</Label>
+                        <textarea
+                            id="ai_brand_voice"
+                            v-model="form.ai_brand_voice"
+                            rows="3"
+                            maxlength="1000"
+                            class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                            placeholder="Warm, concise, no slang, mention the Doha branch."
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Added to every draft, together with the tone of
+                            drafts each workspace kept.
+                        </p>
+                        <InputError :message="form.errors.ai_brand_voice" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="ai_banned_claims">Claims to avoid</Label>
+                        <Input
+                            id="ai_banned_claims"
+                            v-model="form.ai_banned_claims"
+                            placeholder="cheapest, free delivery, guaranteed"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Comma-separated promises the assistant must never
+                            make.
+                        </p>
+                        <InputError :message="form.errors.ai_banned_claims" />
                     </div>
                 </CardContent>
             </Card>
@@ -355,7 +945,9 @@ function save(): void {
                     </div>
 
                     <div class="grid gap-2">
-                        <Label for="paypal_me_username">PayPal.me username</Label>
+                        <Label for="paypal_me_username"
+                            >PayPal.me username</Label
+                        >
                         <Input
                             id="paypal_me_username"
                             v-model="form.paypal_me_username"
@@ -522,9 +1114,12 @@ function save(): void {
                         <InputError :message="form.errors.default_locale" />
                     </div>
 
-                    <p class="rounded-lg bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+                    <p
+                        class="rounded-lg bg-muted/40 px-4 py-3 text-sm text-muted-foreground"
+                    >
                         English is always available because it is the fallback
-                        for any missing translation, including the admin screens.
+                        for any missing translation, including the admin
+                        screens.
                     </p>
 
                     <label class="flex items-start gap-3 rounded-lg border p-4">
@@ -543,7 +1138,9 @@ function save(): void {
                             </span>
                         </span>
                     </label>
-                    <InputError :message="form.errors.language_arabic_enabled" />
+                    <InputError
+                        :message="form.errors.language_arabic_enabled"
+                    />
 
                     <label class="flex items-start gap-3 rounded-lg border p-4">
                         <input
@@ -560,7 +1157,9 @@ function save(): void {
                             </span>
                         </span>
                     </label>
-                    <InputError :message="form.errors.language_bengali_enabled" />
+                    <InputError
+                        :message="form.errors.language_bengali_enabled"
+                    />
 
                     <label class="flex items-start gap-3 rounded-lg border p-4">
                         <input
@@ -577,7 +1176,9 @@ function save(): void {
                             </span>
                         </span>
                     </label>
-                    <InputError :message="form.errors.language_spanish_enabled" />
+                    <InputError
+                        :message="form.errors.language_spanish_enabled"
+                    />
                 </CardContent>
             </Card>
 
@@ -602,8 +1203,8 @@ function save(): void {
                                 Send SMS
                             </span>
                             <span class="block text-sm text-muted-foreground">
-                                Allow restaurants to text guests about order
-                                and reservation updates through TextBee.
+                                Allow restaurants to text guests about order and
+                                reservation updates through TextBee.
                             </span>
                         </span>
                     </label>
@@ -692,7 +1293,8 @@ function save(): void {
                                 Enable WhatsApp
                             </span>
                             <span class="block text-sm text-muted-foreground">
-                                When disabled, no page can send WhatsApp messages.
+                                When disabled, no page can send WhatsApp
+                                messages.
                             </span>
                         </span>
                     </label>
@@ -711,7 +1313,9 @@ function save(): void {
                         <p class="text-sm text-muted-foreground">
                             Used for every WhatsApp Cloud API request.
                         </p>
-                        <InputError :message="form.errors.whatsapp_api_version" />
+                        <InputError
+                            :message="form.errors.whatsapp_api_version"
+                        />
                     </div>
 
                     <div class="grid gap-2">
@@ -755,7 +1359,9 @@ function save(): void {
                             Verifies the X-Hub-Signature-256 header on inbound
                             webhooks.
                         </p>
-                        <InputError :message="form.errors.whatsapp_app_secret" />
+                        <InputError
+                            :message="form.errors.whatsapp_app_secret"
+                        />
                     </div>
                 </CardContent>
             </Card>
@@ -847,7 +1453,9 @@ function save(): void {
                             Verifies the X-Hub-Signature-256 header on Facebook
                             webhooks.
                         </p>
-                        <InputError :message="form.errors.facebook_app_secret" />
+                        <InputError
+                            :message="form.errors.facebook_app_secret"
+                        />
                     </div>
                 </CardContent>
             </Card>
@@ -923,7 +1531,9 @@ function save(): void {
                     </div>
 
                     <div class="grid gap-2">
-                        <Label for="instagram_app_secret">Meta app secret</Label>
+                        <Label for="instagram_app_secret"
+                            >Meta app secret</Label
+                        >
                         <Input
                             id="instagram_app_secret"
                             v-model="form.instagram_app_secret"
@@ -939,7 +1549,9 @@ function save(): void {
                             Verifies the X-Hub-Signature-256 header on Instagram
                             webhooks.
                         </p>
-                        <InputError :message="form.errors.instagram_app_secret" />
+                        <InputError
+                            :message="form.errors.instagram_app_secret"
+                        />
                     </div>
                 </CardContent>
             </Card>
@@ -1004,10 +1616,12 @@ function save(): void {
                             "
                         />
                         <p class="text-sm text-muted-foreground">
-                            Leave blank for public clients; the client ID is sent
-                            with refresh requests instead.
+                            Leave blank for public clients; the client ID is
+                            sent with refresh requests instead.
                         </p>
-                        <InputError :message="form.errors.twitter_client_secret" />
+                        <InputError
+                            :message="form.errors.twitter_client_secret"
+                        />
                     </div>
                 </CardContent>
             </Card>

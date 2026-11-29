@@ -62,7 +62,6 @@ class UpdateBioPageRequest extends FormRequest
             'contact_website' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string', 'max:255'],
             'is_published' => ['required', 'boolean'],
-            'show_contact_form' => ['sometimes', 'boolean'],
             'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'remove_avatar' => ['nullable', 'boolean'],
         ];

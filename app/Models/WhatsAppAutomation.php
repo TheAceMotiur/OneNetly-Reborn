@@ -14,12 +14,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $key
  * @property string|null $name
  * @property string|null $keywords
+ * @property string $match_mode
+ * @property int $priority
+ * @property int $cooldown_minutes
  * @property bool $is_enabled
  * @property string|null $message
  * @property string|null $template_name
  * @property string $language
  */
-#[Fillable(['profile_id', 'key', 'name', 'keywords', 'is_enabled', 'message', 'template_name', 'language'])]
+#[Fillable([
+    'profile_id', 'key', 'name', 'keywords', 'match_mode', 'priority', 'cooldown_minutes',
+    'is_enabled', 'message', 'template_name', 'language',
+])]
 class WhatsAppAutomation extends Model
 {
     /** @use HasFactory<WhatsAppAutomationFactory> */
@@ -104,6 +110,8 @@ class WhatsAppAutomation extends Model
     {
         return [
             'is_enabled' => 'boolean',
+            'priority' => 'integer',
+            'cooldown_minutes' => 'integer',
         ];
     }
 }

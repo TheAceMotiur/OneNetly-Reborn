@@ -18,6 +18,7 @@ import {
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AutomationActivityPanel from '@/components/AutomationActivityPanel.vue';
+import AiAssist from '@/components/AiAssist.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -112,6 +113,17 @@ const campaignForm = useForm({
     body: '',
 });
 
+function applyCampaignDraft(result: {
+    text: string;
+    subject: string | null;
+}): void {
+    if (result.subject) {
+        campaignForm.subject = result.subject.slice(0, 150);
+    }
+
+    campaignForm.body = result.text.slice(0, 10000);
+}
+
 function createCampaign(): void {
     campaignForm.post(path('/campaigns'), {
         preserveScroll: true,
@@ -128,7 +140,11 @@ function sendCampaign(campaign: Campaign): void {
         return;
     }
 
-    router.post(path(`/campaigns/${campaign.id}/send`), {}, { preserveScroll: true });
+    router.post(
+        path(`/campaigns/${campaign.id}/send`),
+        {},
+        { preserveScroll: true },
+    );
 }
 
 function deleteCampaign(campaign: Campaign): void {
@@ -157,7 +173,9 @@ function removeSubscriber(subscriber: Subscriber): void {
         return;
     }
 
-    router.delete(path(`/subscribers/${subscriber.id}`), { preserveScroll: true });
+    router.delete(path(`/subscribers/${subscriber.id}`), {
+        preserveScroll: true,
+    });
 }
 
 const automationForm = useForm({
@@ -184,7 +202,10 @@ const recentSubscribers = computed(() => props.subscribers.slice(0, 6));
 
 const setupChecks = computed(() => [
     { label: 'Turn on email marketing', done: props.settings.enabled },
-    { label: 'Keep the welcome email enabled', done: props.automation.is_enabled },
+    {
+        label: 'Keep the welcome email enabled',
+        done: props.automation.is_enabled,
+    },
     { label: 'Grow your audience', done: props.stats.subscribers > 0 },
     { label: 'Send your first campaign', done: props.stats.campaigns > 0 },
 ]);
@@ -205,7 +226,9 @@ function statusClass(status: string): string {
 <template>
     <Head title="Email Marketing" />
 
-    <div class="flex h-full flex-1 flex-col gap-6 overflow-x-auto rounded-xl p-4">
+    <div
+        class="flex h-full flex-1 flex-col gap-6 overflow-x-auto rounded-xl p-4"
+    >
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="space-y-1">
                 <Heading
@@ -225,7 +248,11 @@ function statusClass(status: string): string {
                 >
                     <span
                         class="size-2 rounded-full"
-                        :class="props.settings.enabled ? 'bg-emerald-500' : 'bg-amber-500'"
+                        :class="
+                            props.settings.enabled
+                                ? 'bg-emerald-500'
+                                : 'bg-amber-500'
+                        "
                     />
                     {{ props.settings.enabled ? 'Active' : 'Paused' }}
                 </span>
@@ -240,8 +267,8 @@ function statusClass(status: string): string {
             <div class="flex-1 space-y-1">
                 <p class="text-sm font-medium">Email marketing is paused</p>
                 <p class="text-sm text-muted-foreground">
-                    Campaigns can still be prepared, but the welcome email will not send until
-                    you enable email marketing in Settings.
+                    Campaigns can still be prepared, but the welcome email will
+                    not send until you enable email marketing in Settings.
                 </p>
             </div>
             <Button size="sm" variant="outline" @click="activeTab = 'settings'">
@@ -253,43 +280,67 @@ function statusClass(status: string): string {
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Card>
                 <CardContent class="space-y-1 p-4">
-                    <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                    <p
+                        class="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                    >
                         Subscribers
                     </p>
-                    <p class="text-2xl font-semibold">{{ props.stats.subscribers }}</p>
-                    <p class="text-xs text-muted-foreground">Opted-in addresses</p>
+                    <p class="text-2xl font-semibold">
+                        {{ props.stats.subscribers }}
+                    </p>
+                    <p class="text-xs text-muted-foreground">
+                        Opted-in addresses
+                    </p>
                 </CardContent>
             </Card>
             <Card>
                 <CardContent class="space-y-1 p-4">
-                    <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                    <p
+                        class="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                    >
                         Campaigns
                     </p>
-                    <p class="text-2xl font-semibold">{{ props.stats.campaigns }}</p>
+                    <p class="text-2xl font-semibold">
+                        {{ props.stats.campaigns }}
+                    </p>
                     <p class="text-xs text-muted-foreground">Created</p>
                 </CardContent>
             </Card>
             <Card>
                 <CardContent class="space-y-1 p-4">
-                    <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                    <p
+                        class="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                    >
                         Emails sent
                     </p>
-                    <p class="text-2xl font-semibold">{{ props.stats.emails_sent }}</p>
-                    <p class="text-xs text-muted-foreground">Across all campaigns</p>
+                    <p class="text-2xl font-semibold">
+                        {{ props.stats.emails_sent }}
+                    </p>
+                    <p class="text-xs text-muted-foreground">
+                        Across all campaigns
+                    </p>
                 </CardContent>
             </Card>
             <Card>
                 <CardContent class="space-y-1 p-4">
-                    <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                    <p
+                        class="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                    >
                         Last 30 days
                     </p>
-                    <p class="text-2xl font-semibold">{{ props.stats.sent_30_days }}</p>
-                    <p class="text-xs text-muted-foreground">Campaign emails sent</p>
+                    <p class="text-2xl font-semibold">
+                        {{ props.stats.sent_30_days }}
+                    </p>
+                    <p class="text-xs text-muted-foreground">
+                        Campaign emails sent
+                    </p>
                 </CardContent>
             </Card>
         </div>
 
-        <nav class="flex gap-1 overflow-x-auto rounded-lg border bg-muted/30 p-1">
+        <nav
+            class="flex gap-1 overflow-x-auto rounded-lg border bg-muted/30 p-1"
+        >
             <button
                 v-for="tab in tabs"
                 :key="tab.key"
@@ -307,7 +358,10 @@ function statusClass(status: string): string {
             </button>
         </nav>
 
-        <div v-if="activeTab === 'overview'" class="grid items-start gap-6 lg:grid-cols-2">
+        <div
+            v-if="activeTab === 'overview'"
+            class="grid items-start gap-6 lg:grid-cols-2"
+        >
             <AutomationActivityPanel
                 class="lg:col-span-2"
                 :items="props.automationActivity"
@@ -327,12 +381,20 @@ function statusClass(status: string): string {
                     >
                         <CheckCircle2
                             class="size-5"
-                            :class="check.done ? 'text-emerald-500' : 'text-muted-foreground/40'"
+                            :class="
+                                check.done
+                                    ? 'text-emerald-500'
+                                    : 'text-muted-foreground/40'
+                            "
                         />
                         <span class="text-sm">{{ check.label }}</span>
                         <span
                             class="ml-auto text-xs font-medium"
-                            :class="check.done ? 'text-emerald-600' : 'text-muted-foreground'"
+                            :class="
+                                check.done
+                                    ? 'text-emerald-600'
+                                    : 'text-muted-foreground'
+                            "
                         >
                             {{ check.done ? 'Done' : 'Pending' }}
                         </span>
@@ -343,7 +405,11 @@ function statusClass(status: string): string {
             <Card>
                 <CardHeader class="flex flex-row items-center justify-between">
                     <CardTitle class="text-base">Newest subscribers</CardTitle>
-                    <Button size="sm" variant="ghost" @click="activeTab = 'audience'">
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        @click="activeTab = 'audience'"
+                    >
                         Manage audience
                     </Button>
                 </CardHeader>
@@ -352,7 +418,8 @@ function statusClass(status: string): string {
                         v-if="recentSubscribers.length === 0"
                         class="text-sm text-muted-foreground"
                     >
-                        No subscribers yet. Add addresses or import them from orders and bookings.
+                        No subscribers yet. Add addresses or import them from
+                        orders and bookings.
                     </p>
                     <div
                         v-for="subscriber in recentSubscribers"
@@ -360,9 +427,12 @@ function statusClass(status: string): string {
                         class="flex items-center justify-between gap-3 rounded-lg border p-3"
                     >
                         <div class="min-w-0">
-                            <p class="truncate text-sm font-medium">{{ subscriber.email }}</p>
+                            <p class="truncate text-sm font-medium">
+                                {{ subscriber.email }}
+                            </p>
                             <p class="text-xs text-muted-foreground">
-                                {{ subscriber.source }} · {{ subscriber.created_at }}
+                                {{ subscriber.source }} ·
+                                {{ subscriber.created_at }}
                             </p>
                         </div>
                         <Mail class="size-4 shrink-0 text-muted-foreground" />
@@ -373,12 +443,19 @@ function statusClass(status: string): string {
             <Card class="lg:col-span-2">
                 <CardHeader class="flex flex-row items-center justify-between">
                     <CardTitle class="text-base">Recent campaigns</CardTitle>
-                    <Button size="sm" variant="ghost" @click="activeTab = 'campaigns'">
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        @click="activeTab = 'campaigns'"
+                    >
                         New campaign
                     </Button>
                 </CardHeader>
                 <CardContent class="space-y-3">
-                    <p v-if="props.campaigns.length === 0" class="text-sm text-muted-foreground">
+                    <p
+                        v-if="props.campaigns.length === 0"
+                        class="text-sm text-muted-foreground"
+                    >
                         No campaigns yet. Create one to reach your list.
                     </p>
                     <div
@@ -387,7 +464,9 @@ function statusClass(status: string): string {
                         class="flex flex-wrap items-center gap-3 rounded-lg border p-3"
                     >
                         <div class="min-w-0 flex-1">
-                            <p class="truncate text-sm font-medium">{{ campaign.name }}</p>
+                            <p class="truncate text-sm font-medium">
+                                {{ campaign.name }}
+                            </p>
                             <p class="truncate text-xs text-muted-foreground">
                                 {{ campaign.subject }}
                             </p>
@@ -413,19 +492,22 @@ function statusClass(status: string): string {
                     <div class="rounded-lg border p-4">
                         <p class="text-sm font-medium">Collect addresses</p>
                         <p class="mt-1 text-sm text-muted-foreground">
-                            Your public page signup, orders and bookings all feed the audience.
+                            Your public page signup, orders and bookings all
+                            feed the audience.
                         </p>
                     </div>
                     <div class="rounded-lg border p-4">
                         <p class="text-sm font-medium">Welcome automatically</p>
                         <p class="mt-1 text-sm text-muted-foreground">
-                            Every new subscriber can receive a branded welcome email.
+                            Every new subscriber can receive a branded welcome
+                            email.
                         </p>
                     </div>
                     <div class="rounded-lg border p-4">
                         <p class="text-sm font-medium">Send campaigns</p>
                         <p class="mt-1 text-sm text-muted-foreground">
-                            Draft an email, review it, then send it to the whole list.
+                            Draft an email, review it, then send it to the whole
+                            list.
                         </p>
                     </div>
                     <div class="rounded-lg border p-4">
@@ -438,7 +520,10 @@ function statusClass(status: string): string {
             </Card>
         </div>
 
-        <div v-else-if="activeTab === 'campaigns'" class="grid items-start gap-6 lg:grid-cols-[1fr_1.4fr]">
+        <div
+            v-else-if="activeTab === 'campaigns'"
+            class="grid items-start gap-6 lg:grid-cols-[1fr_1.4fr]"
+        >
             <Card>
                 <CardHeader>
                     <CardTitle class="text-base">New campaign</CardTitle>
@@ -469,7 +554,9 @@ function statusClass(status: string): string {
                                 :placeholder="`This weekend at ${props.profile.name}`"
                                 required
                             />
-                            <InputError :message="campaignForm.errors.subject" />
+                            <InputError
+                                :message="campaignForm.errors.subject"
+                            />
                         </div>
 
                         <div class="grid gap-2">
@@ -484,11 +571,28 @@ function statusClass(status: string): string {
                                 required
                             />
                             <InputError :message="campaignForm.errors.body" />
+                            <AiAssist
+                                feature="email_campaign"
+                                label="Draft this email with AI"
+                                placeholder="A short weekend offer for regular guests"
+                                :context="{
+                                    business: props.profile.name,
+                                    campaign: campaignForm.name,
+                                }"
+                                @generated="applyCampaignDraft"
+                            />
                         </div>
 
-                        <Button type="submit" :disabled="campaignForm.processing">
+                        <Button
+                            type="submit"
+                            :disabled="campaignForm.processing"
+                        >
                             <Plus class="size-4" />
-                            {{ campaignForm.processing ? 'Saving…' : 'Save campaign' }}
+                            {{
+                                campaignForm.processing
+                                    ? 'Saving…'
+                                    : 'Save campaign'
+                            }}
                         </Button>
                     </form>
                 </CardContent>
@@ -498,11 +602,15 @@ function statusClass(status: string): string {
                 <CardHeader>
                     <CardTitle class="text-base">Campaigns</CardTitle>
                     <p class="text-sm text-muted-foreground">
-                        Sends one email per subscriber, with an unsubscribe link.
+                        Sends one email per subscriber, with an unsubscribe
+                        link.
                     </p>
                 </CardHeader>
                 <CardContent class="space-y-3">
-                    <p v-if="props.campaigns.length === 0" class="text-sm text-muted-foreground">
+                    <p
+                        v-if="props.campaigns.length === 0"
+                        class="text-sm text-muted-foreground"
+                    >
                         No campaigns yet. Create one on the left.
                     </p>
 
@@ -511,9 +619,13 @@ function statusClass(status: string): string {
                         :key="campaign.id"
                         class="space-y-3 rounded-lg border p-4"
                     >
-                        <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div
+                            class="flex flex-wrap items-start justify-between gap-2"
+                        >
                             <div class="space-y-1">
-                                <p class="text-sm font-medium">{{ campaign.name }}</p>
+                                <p class="text-sm font-medium">
+                                    {{ campaign.name }}
+                                </p>
                                 <p class="text-sm text-muted-foreground">
                                     {{ campaign.subject }}
                                 </p>
@@ -530,11 +642,17 @@ function statusClass(status: string): string {
                             {{ campaign.body }}
                         </p>
 
-                        <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                        <div
+                            class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"
+                        >
                             <span>{{ campaign.sent_count }} sent</span>
                             <span>{{ campaign.failed_count }} failed</span>
-                            <span v-if="campaign.sent_at">{{ campaign.sent_at }}</span>
-                            <span v-else>Created {{ campaign.created_at }}</span>
+                            <span v-if="campaign.sent_at">{{
+                                campaign.sent_at
+                            }}</span>
+                            <span v-else
+                                >Created {{ campaign.created_at }}</span
+                            >
                         </div>
 
                         <div class="flex flex-wrap gap-2">
@@ -546,7 +664,11 @@ function statusClass(status: string): string {
                                 <Send class="size-4" />
                                 Send
                             </Button>
-                            <Button size="sm" variant="outline" @click="deleteCampaign(campaign)">
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                @click="deleteCampaign(campaign)"
+                            >
                                 <Trash2 class="size-4" />
                                 Delete
                             </Button>
@@ -556,7 +678,10 @@ function statusClass(status: string): string {
             </Card>
         </div>
 
-        <div v-else-if="activeTab === 'audience'" class="grid items-start gap-4 lg:grid-cols-[340px_1fr]">
+        <div
+            v-else-if="activeTab === 'audience'"
+            class="grid items-start gap-4 lg:grid-cols-[340px_1fr]"
+        >
             <Card>
                 <CardHeader>
                     <CardTitle class="text-base">Add a subscriber</CardTitle>
@@ -572,22 +697,30 @@ function statusClass(status: string): string {
                                 placeholder="guest@example.com"
                                 required
                             />
-                            <InputError :message="subscriberForm.errors.email" />
+                            <InputError
+                                :message="subscriberForm.errors.email"
+                            />
                         </div>
-                        <Button type="submit" :disabled="subscriberForm.processing">
+                        <Button
+                            type="submit"
+                            :disabled="subscriberForm.processing"
+                        >
                             <Plus class="size-4" />
                             Add subscriber
                         </Button>
                     </form>
 
                     <p class="mt-4 text-sm text-muted-foreground">
-                        New subscribers receive the welcome email when it is enabled.
+                        New subscribers receive the welcome email when it is
+                        enabled.
                     </p>
                 </CardContent>
             </Card>
 
             <Card>
-                <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-2">
+                <CardHeader
+                    class="flex flex-row flex-wrap items-center justify-between gap-2"
+                >
                     <div>
                         <CardTitle class="text-base">Audience</CardTitle>
                         <p class="text-sm text-muted-foreground">
@@ -595,7 +728,11 @@ function statusClass(status: string): string {
                         </p>
                     </div>
                     <div class="flex flex-wrap gap-2">
-                        <Button size="sm" variant="outline" @click="syncSubscribers">
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            @click="syncSubscribers"
+                        >
                             <RefreshCw class="size-4" />
                             Import from orders & bookings
                         </Button>
@@ -608,9 +745,12 @@ function statusClass(status: string): string {
                     </div>
                 </CardHeader>
                 <CardContent class="space-y-3">
-                    <p v-if="props.subscribers.length === 0" class="text-sm text-muted-foreground">
-                        No subscribers yet. Add an address or import the ones already on your
-                        orders and bookings.
+                    <p
+                        v-if="props.subscribers.length === 0"
+                        class="text-sm text-muted-foreground"
+                    >
+                        No subscribers yet. Add an address or import the ones
+                        already on your orders and bookings.
                     </p>
 
                     <div
@@ -619,12 +759,19 @@ function statusClass(status: string): string {
                         class="flex flex-wrap items-center gap-3 rounded-lg border p-3"
                     >
                         <div class="min-w-0 flex-1">
-                            <p class="truncate text-sm font-medium">{{ subscriber.email }}</p>
+                            <p class="truncate text-sm font-medium">
+                                {{ subscriber.email }}
+                            </p>
                             <p class="text-xs text-muted-foreground">
-                                {{ subscriber.source }} · joined {{ subscriber.created_at }}
+                                {{ subscriber.source }} · joined
+                                {{ subscriber.created_at }}
                             </p>
                         </div>
-                        <Button size="icon" variant="ghost" @click="removeSubscriber(subscriber)">
+                        <Button
+                            size="icon"
+                            variant="ghost"
+                            @click="removeSubscriber(subscriber)"
+                        >
                             <Trash2 class="size-4" />
                         </Button>
                     </div>
@@ -641,7 +788,11 @@ function statusClass(status: string): string {
                     </p>
                     <Button type="submit" :disabled="automationForm.processing">
                         <Save class="size-4" />
-                        {{ automationForm.processing ? 'Saving…' : 'Save automation' }}
+                        {{
+                            automationForm.processing
+                                ? 'Saving…'
+                                : 'Save automation'
+                        }}
                     </Button>
                 </div>
 
@@ -675,7 +826,9 @@ function statusClass(status: string): string {
                                 maxlength="150"
                                 required
                             />
-                            <InputError :message="automationForm.errors.subject" />
+                            <InputError
+                                :message="automationForm.errors.subject"
+                            />
                         </div>
 
                         <div class="grid gap-2">
@@ -696,23 +849,33 @@ function statusClass(status: string): string {
                 <div class="flex justify-end">
                     <Button type="submit" :disabled="automationForm.processing">
                         <Save class="size-4" />
-                        {{ automationForm.processing ? 'Saving…' : 'Save automation' }}
+                        {{
+                            automationForm.processing
+                                ? 'Saving…'
+                                : 'Save automation'
+                        }}
                     </Button>
                 </div>
             </form>
         </div>
 
-        <div v-else-if="activeTab === 'settings'" class="grid items-start gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <div
+            v-else-if="activeTab === 'settings'"
+            class="grid items-start gap-6 lg:grid-cols-[1.4fr_1fr]"
+        >
             <Card>
                 <CardHeader>
                     <CardTitle class="text-base">Marketing settings</CardTitle>
                     <p class="text-sm text-muted-foreground">
-                        These apply to campaigns and the welcome email from your account.
+                        These apply to campaigns and the welcome email from your
+                        account.
                     </p>
                 </CardHeader>
                 <CardContent>
                     <form class="space-y-5" @submit.prevent="saveSettings">
-                        <label class="flex items-start gap-3 rounded-lg border p-4">
+                        <label
+                            class="flex items-start gap-3 rounded-lg border p-4"
+                        >
                             <input
                                 v-model="settingsForm.enabled"
                                 type="checkbox"
@@ -722,8 +885,11 @@ function statusClass(status: string): string {
                                 <span class="block text-sm font-medium">
                                     Enable email marketing
                                 </span>
-                                <span class="block text-sm text-muted-foreground">
-                                    Allows the welcome automation to send to new subscribers.
+                                <span
+                                    class="block text-sm text-muted-foreground"
+                                >
+                                    Allows the welcome automation to send to new
+                                    subscribers.
                                 </span>
                             </span>
                         </label>
@@ -738,9 +904,12 @@ function statusClass(status: string): string {
                                 placeholder="hello@example.com"
                             />
                             <p class="text-sm text-muted-foreground">
-                                Optional. Replies from subscribers go to this address.
+                                Optional. Replies from subscribers go to this
+                                address.
                             </p>
-                            <InputError :message="settingsForm.errors.reply_to" />
+                            <InputError
+                                :message="settingsForm.errors.reply_to"
+                            />
                         </div>
 
                         <div class="grid gap-2">
@@ -754,14 +923,22 @@ function statusClass(status: string): string {
                                 placeholder="Visit us at 12 Main Street, open daily 9am–10pm."
                             />
                             <p class="text-sm text-muted-foreground">
-                                Added below the email body, above the unsubscribe link.
+                                Added below the email body, above the
+                                unsubscribe link.
                             </p>
                             <InputError :message="settingsForm.errors.footer" />
                         </div>
 
-                        <Button type="submit" :disabled="settingsForm.processing">
+                        <Button
+                            type="submit"
+                            :disabled="settingsForm.processing"
+                        >
                             <Save class="size-4" />
-                            {{ settingsForm.processing ? 'Saving…' : 'Save settings' }}
+                            {{
+                                settingsForm.processing
+                                    ? 'Saving…'
+                                    : 'Save settings'
+                            }}
                         </Button>
                     </form>
                 </CardContent>
@@ -772,25 +949,35 @@ function statusClass(status: string): string {
                     <CardHeader>
                         <CardTitle class="text-base">Sending email</CardTitle>
                     </CardHeader>
-                    <CardContent class="space-y-2 text-sm text-muted-foreground">
+                    <CardContent
+                        class="space-y-2 text-sm text-muted-foreground"
+                    >
                         <p>
-                            Campaigns use the platform SMTP configuration in Admin → Settings →
-                            Email and the sender name/address set there.
+                            Campaigns use the platform SMTP configuration in
+                            Admin → Settings → Email and the sender name/address
+                            set there.
                         </p>
                         <p>
-                            Sending runs immediately; large lists may take a moment. Failed
-                            addresses are counted on the campaign.
+                            Sending runs immediately; large lists may take a
+                            moment. Failed addresses are counted on the
+                            campaign.
                         </p>
                     </CardContent>
                 </Card>
 
                 <Card>
                     <CardHeader>
-                        <CardTitle class="text-base">Where subscribers come from</CardTitle>
+                        <CardTitle class="text-base"
+                            >Where subscribers come from</CardTitle
+                        >
                     </CardHeader>
-                    <CardContent class="space-y-2 text-sm text-muted-foreground">
+                    <CardContent
+                        class="space-y-2 text-sm text-muted-foreground"
+                    >
                         <p>The signup form on your public page.</p>
-                        <p>Guest email addresses on orders and table bookings.</p>
+                        <p>
+                            Guest email addresses on orders and table bookings.
+                        </p>
                         <p>Addresses you add manually from the Audience tab.</p>
                     </CardContent>
                 </Card>
@@ -799,10 +986,13 @@ function statusClass(status: string): string {
                     <CardHeader>
                         <CardTitle class="text-base">Compliance</CardTitle>
                     </CardHeader>
-                    <CardContent class="space-y-2 text-sm text-muted-foreground">
+                    <CardContent
+                        class="space-y-2 text-sm text-muted-foreground"
+                    >
                         <p>
-                            Every campaign and welcome email includes an unsubscribe link that
-                            removes the address immediately.
+                            Every campaign and welcome email includes an
+                            unsubscribe link that removes the address
+                            immediately.
                         </p>
                         <p>Only email people who have opted in.</p>
                     </CardContent>

@@ -78,6 +78,34 @@ class Resume extends Model
             'ats' => true,
             'tags' => ['Compact', 'Engineering'],
         ],
+        'corporate' => [
+            'name' => 'Corporate',
+            'description' => 'An uppercase masthead and firm section rules that suit finance, consulting and operations roles.',
+            'style' => 'Single column',
+            'ats' => true,
+            'tags' => ['Business', 'Finance & consulting'],
+        ],
+        'timeline' => [
+            'name' => 'Timeline',
+            'description' => 'Experience and education run down a colour rail with dates in their own column, so progress reads at a glance.',
+            'style' => 'Single column',
+            'ats' => true,
+            'tags' => ['Chronological', 'Project management'],
+        ],
+        'academic' => [
+            'name' => 'Academic',
+            'description' => 'Centred headings framed by fine rules, made for researchers, lecturers and academic CVs.',
+            'style' => 'Single column',
+            'ats' => true,
+            'tags' => ['Research', 'Education'],
+        ],
+        'bold' => [
+            'name' => 'Bold',
+            'description' => 'A large name and accent headings that give your headline, summary and skills real presence.',
+            'style' => 'Single column',
+            'ats' => true,
+            'tags' => ['Confident', 'Sales & marketing'],
+        ],
     ];
 
     /**

@@ -24,9 +24,11 @@ withDefaults(
     defineProps<{
         items: NavItem[];
         label?: string;
+        badge?: number;
     }>(),
     {
         label: 'Platform',
+        badge: 0,
     },
 );
 
@@ -49,7 +51,16 @@ function isGroupActive(item: NavItem): boolean {
 
 <template>
     <SidebarGroup class="px-2 py-0">
-        <SidebarGroupLabel>{{ label }}</SidebarGroupLabel>
+        <SidebarGroupLabel class="flex items-center justify-between gap-2">
+            <span>{{ label }}</span>
+            <span
+                v-if="badge"
+                class="rounded-full bg-destructive/10 px-1.5 text-[10px] font-semibold text-destructive tabular-nums"
+                :title="`${badge} failed automation run(s) in the last 7 days`"
+            >
+                {{ badge > 99 ? '99+' : badge }}
+            </span>
+        </SidebarGroupLabel>
         <SidebarMenu>
             <SidebarMenuItem v-for="item in items" :key="item.title">
                 <Collapsible
@@ -67,6 +78,12 @@ function isGroupActive(item: NavItem): boolean {
                             >
                                 <component :is="item.icon" v-if="item.icon" />
                                 <span>{{ item.title }}</span>
+                                <span
+                                    v-if="item.badge"
+                                    class="rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground tabular-nums group-data-[collapsible=icon]:hidden"
+                                >
+                                    {{ item.badge > 99 ? '99+' : item.badge }}
+                                </span>
                                 <ChevronRight
                                     class="ml-auto size-4 shrink-0 transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90"
                                 />
@@ -102,6 +119,12 @@ function isGroupActive(item: NavItem): boolean {
                     <Link :href="item.href">
                         <component :is="item.icon" />
                         <span>{{ item.title }}</span>
+                        <span
+                            v-if="item.badge"
+                            class="ml-auto rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground tabular-nums group-data-[collapsible=icon]:hidden"
+                        >
+                            {{ item.badge > 99 ? '99+' : item.badge }}
+                        </span>
                     </Link>
                 </SidebarMenuButton>
             </SidebarMenuItem>

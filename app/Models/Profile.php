@@ -74,6 +74,8 @@ use Illuminate\Support\Str;
     'reservation_max_party', 'reservation_auto_confirm', 'reservation_reminder_hours',
     'delivery_enabled', 'delivery_fee_cents', 'min_order_cents', 'tax_rate', 'service_rate',
     'opening_hours', 'timezone', 'menu_currency', 'pos_webhook_url', 'pos_webhook_secret',
+    'automation_quiet_hours_enabled', 'automation_quiet_start', 'automation_quiet_end',
+    'ai_fallback_enabled', 'ai_fallback_daily_cap',
 ])]
 #[Hidden(['access_password'])]
 class Profile extends Model
@@ -875,6 +877,9 @@ class Profile extends Model
             'tax_rate' => 'float',
             'service_rate' => 'float',
             'opening_hours' => 'array',
+            'automation_quiet_hours_enabled' => 'boolean',
+            'ai_fallback_enabled' => 'boolean',
+            'ai_fallback_daily_cap' => 'integer',
         ];
     }
 }

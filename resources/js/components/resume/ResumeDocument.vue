@@ -137,8 +137,11 @@ const isTwoColumn = computed(() => props.template === 'sidebar');
 const isBand = computed(() => props.template === 'modern');
 const isCompact = computed(() => props.template === 'technical');
 const isCentered = computed(() =>
-    ['classic', 'executive'].includes(props.template),
+    ['classic', 'executive', 'academic'].includes(props.template),
 );
+const isCorporate = computed(() => props.template === 'corporate');
+const isTimeline = computed(() => props.template === 'timeline');
+const isBold = computed(() => props.template === 'bold');
 
 const headerNameClass = computed(() => {
     switch (props.template) {
@@ -152,6 +155,14 @@ const headerNameClass = computed(() => {
             return 'text-[32px] leading-tight font-medium tracking-tight';
         case 'classic':
             return 'text-[27px] leading-tight font-bold tracking-[0.14em] uppercase';
+        case 'corporate':
+            return 'text-[25px] leading-tight font-bold tracking-[0.16em] uppercase text-slate-800';
+        case 'timeline':
+            return 'text-[28px] leading-tight font-bold tracking-tight';
+        case 'academic':
+            return 'text-[25px] leading-tight font-medium tracking-[0.02em]';
+        case 'bold':
+            return 'text-[36px] leading-none font-bold tracking-tight';
         default:
             return 'text-[27px] leading-tight font-semibold tracking-tight';
     }
@@ -167,6 +178,12 @@ const sectionTitleClass = computed(() => {
             return 'text-[9.5px] font-semibold tracking-[0.26em] uppercase text-slate-500';
         case 'technical':
             return 'border-l-2 pl-2 text-[10.5px] font-bold tracking-[0.14em] uppercase';
+        case 'corporate':
+            return 'border-b-2 border-slate-800 pb-1 text-[10px] font-bold tracking-[0.2em] uppercase text-slate-800';
+        case 'academic':
+            return 'border-y border-slate-300 py-1 text-center text-[9.5px] font-semibold tracking-[0.3em] uppercase text-slate-600';
+        case 'bold':
+            return 'text-[10.5px] font-extrabold tracking-[0.18em] uppercase';
         default:
             return 'border-b border-slate-300 pb-1 text-[10.5px] font-bold tracking-[0.2em] uppercase text-slate-700';
     }
@@ -179,6 +196,10 @@ const sectionTitleStyle = computed(() => {
 
     if (props.template === 'technical') {
         return { borderColor: props.accent };
+    }
+
+    if (props.template === 'bold') {
+        return { color: props.accent };
     }
 
     return {};
@@ -274,6 +295,7 @@ const bulletLines = (value: string): string[] =>
                             {{ group.group }}
                         </p>
                         <p
+                            v-if="isFilled(group.items)"
                             class="text-[10.5px] leading-relaxed text-white/85"
                         >
                             {{ group.items }}
@@ -314,6 +336,12 @@ const bulletLines = (value: string): string[] =>
                 class="min-w-0 flex-1"
                 :class="isTwoColumn ? 'px-9 py-9' : 'px-12 py-10'"
             >
+                <div
+                    v-if="isCorporate"
+                    class="-mx-12 -mt-10 mb-6 h-1.5"
+                    :style="{ backgroundColor: accent }"
+                />
+
                 <header
                     v-if="!isTwoColumn"
                     :class="[
@@ -333,6 +361,7 @@ const bulletLines = (value: string): string[] =>
                                 ? 'text-white/85'
                                 : 'tracking-[0.02em] text-slate-600'
                         "
+                        :style="isBold ? { color: accent } : {}"
                     >
                         {{ basics.headline }}
                     </p>
@@ -349,9 +378,14 @@ const bulletLines = (value: string): string[] =>
                             v-for="(item, index) in contactItems"
                             :key="index"
                             class="flex items-center gap-3"
+                            :class="
+                                isBold
+                                    ? 'rounded-md bg-slate-100 px-2 py-0.5'
+                                    : ''
+                            "
                         >
                             <span
-                                v-if="index > 0"
+                                v-if="index > 0 && !isBold"
                                 aria-hidden="true"
                                 :class="isBand ? 'text-white/40' : 'text-slate-300'"
                                 >•</span
@@ -399,8 +433,19 @@ const bulletLines = (value: string): string[] =>
                         :key="index"
                         class="mt-2.5"
                     >
-                        <div class="flex items-baseline justify-between gap-3">
-                            <div class="min-w-0">
+                        <div
+                            class="flex items-baseline gap-3"
+                            :class="
+                                isTimeline
+                                    ? 'border-l-2 pl-3'
+                                    : 'justify-between'
+                            "
+                            :style="isTimeline ? { borderColor: accent } : {}"
+                        >
+                            <div
+                                class="min-w-0"
+                                :class="isTimeline ? 'order-2 flex-1' : ''"
+                            >
                                 <p class="text-[12px] font-semibold">
                                     {{ entry.title }}
                                 </p>
@@ -417,6 +462,11 @@ const bulletLines = (value: string): string[] =>
                             </div>
                             <p
                                 class="shrink-0 text-[10px] tracking-tight text-slate-500 tabular-nums"
+                                :class="
+                                    isTimeline
+                                        ? 'order-1 w-[72px] text-left'
+                                        : ''
+                                "
                             >
                                 {{ period(entry.start, entry.end, entry.current) }}
                             </p>
@@ -444,9 +494,16 @@ const bulletLines = (value: string): string[] =>
                     <div
                         v-for="(entry, index) in education"
                         :key="index"
-                        class="mt-2.5 flex items-baseline justify-between gap-3"
+                        class="mt-2.5 flex items-baseline gap-3"
+                        :class="
+                            isTimeline ? 'border-l-2 pl-3' : 'justify-between'
+                        "
+                        :style="isTimeline ? { borderColor: accent } : {}"
                     >
-                        <div class="min-w-0">
+                        <div
+                            class="min-w-0"
+                            :class="isTimeline ? 'order-2 flex-1' : ''"
+                        >
                             <p class="text-[12px] font-semibold">
                                 {{ entry.degree }}
                             </p>
@@ -469,6 +526,9 @@ const bulletLines = (value: string): string[] =>
                         </div>
                         <p
                             class="shrink-0 text-[10px] text-slate-500 tabular-nums"
+                            :class="
+                                isTimeline ? 'order-1 w-[72px] text-left' : ''
+                            "
                         >
                             {{ period(entry.start, entry.end, false) }}
                         </p>
@@ -511,7 +571,14 @@ const bulletLines = (value: string): string[] =>
                     <h2 :class="sectionTitleClass" :style="sectionTitleStyle">
                         Skills
                     </h2>
-                    <div class="mt-2 space-y-1.5">
+                    <div
+                        class="mt-2"
+                        :class="
+                            isCorporate
+                                ? 'grid grid-cols-2 gap-x-6 gap-y-1'
+                                : 'space-y-1.5'
+                        "
+                    >
                         <p
                             v-for="(group, index) in skills"
                             :key="index"
@@ -520,9 +587,14 @@ const bulletLines = (value: string): string[] =>
                             <span
                                 v-if="isFilled(group.group)"
                                 class="font-semibold text-slate-900"
-                                >{{ group.group }}:</span
+                                >{{ group.group
+                                }}<template v-if="isFilled(group.items)"
+                                    >:</template
+                                ></span
                             >
-                            {{ group.items }}
+                            <template v-if="isFilled(group.items)">
+                                {{ group.items }}
+                            </template>
                         </p>
                     </div>
                 </section>

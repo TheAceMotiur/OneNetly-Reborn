@@ -11,6 +11,7 @@ import {
     UserPlus,
 } from '@lucide/vue';
 import { computed, reactive, ref } from 'vue';
+import AiAssist from '@/components/AiAssist.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import SocialIcon from '@/components/SocialIcon.vue';
@@ -44,7 +45,6 @@ type BioProfile = {
     contact_website: string | null;
     address: string | null;
     is_published: boolean;
-    show_contact_form: boolean;
     has_password: boolean;
     avatar_url: string | null;
     public_url: string;
@@ -147,7 +147,6 @@ const formState = reactive({
     contact_website: props.profile.contact_website ?? '',
     address: props.profile.address ?? '',
     is_published: props.profile.is_published,
-    show_contact_form: props.profile.show_contact_form,
     page_password: '',
     remove_page_password: false,
 });
@@ -503,7 +502,7 @@ function submit(): void {
                                 </p>
                                 <p
                                     v-if="props.profile.custom_domain_record"
-                                    class="break-all rounded-md border bg-background px-3 py-2 font-mono text-xs"
+                                    class="rounded-md border bg-background px-3 py-2 font-mono text-xs break-all"
                                 >
                                     {{ props.profile.custom_domain_record }}
                                 </p>
@@ -518,10 +517,16 @@ function submit(): void {
                                         "
                                         @click="verifyDomain"
                                     >
-                                        {{ verifyingDomain ? 'Checking…' : 'Verify domain' }}
+                                        {{
+                                            verifyingDomain
+                                                ? 'Checking…'
+                                                : 'Verify domain'
+                                        }}
                                     </Button>
                                     <span
-                                        v-if="props.profile.custom_domain_verified"
+                                        v-if="
+                                            props.profile.custom_domain_verified
+                                        "
                                         class="text-xs font-medium text-emerald-600"
                                     >
                                         Verified
@@ -582,6 +587,38 @@ function submit(): void {
                             <p class="text-right text-xs text-muted-foreground">
                                 {{ formState.bio.length }}/280
                             </p>
+                            <AiAssist
+                                feature="bio"
+                                label="Write my bio with AI"
+                                placeholder="A warm bio for a Doha product designer"
+                                :context="{
+                                    name: formState.display_name,
+                                    role: formState.job_title,
+                                    company: formState.company,
+                                    business: formState.business_type,
+                                }"
+                                @generated="
+                                    (result) =>
+                                        (formState.bio = result.text.slice(
+                                            0,
+                                            280,
+                                        ))
+                                "
+                            />
+                            <AiAssist
+                                feature="translation"
+                                label="Translate my bio"
+                                placeholder="Keep the tone, translate the meaning"
+                                :languages="true"
+                                :compare="formState.bio"
+                                @generated="
+                                    (result) =>
+                                        (formState.bio = result.text.slice(
+                                            0,
+                                            280,
+                                        ))
+                                "
+                            />
                             <InputError :message="errors.bio" />
                         </div>
 
@@ -681,33 +718,14 @@ function submit(): void {
                                 </p>
                             </div>
                         </div>
-
-                        <div
-                            class="flex items-start gap-3 rounded-lg border p-4"
-                        >
-                            <input
-                                id="show_contact_form"
-                                v-model="formState.show_contact_form"
-                                type="checkbox"
-                                class="mt-0.5 size-4 rounded border-input"
-                            />
-                            <div class="grid gap-1">
-                                <Label for="show_contact_form">
-                                    Contact form
-                                </Label>
-                                <p class="text-sm text-muted-foreground">
-                                    Let visitors send you a message straight
-                                    from your page. Messages are emailed to
-                                    your account address.
-                                </p>
-                            </div>
-                        </div>
                     </CardContent>
                 </Card>
 
                 <Card>
                     <CardHeader>
-                        <CardTitle class="text-base">Business profile</CardTitle>
+                        <CardTitle class="text-base"
+                            >Business profile</CardTitle
+                        >
                     </CardHeader>
                     <CardContent class="space-y-5">
                         <p class="text-sm text-muted-foreground">
@@ -723,7 +741,9 @@ function submit(): void {
                                 :class="inputClass"
                             >
                                 <option
-                                    v-for="(label, typeKey) in props.businessTypes"
+                                    v-for="(
+                                        label, typeKey
+                                    ) in props.businessTypes"
                                     :key="typeKey"
                                     :value="typeKey"
                                 >
@@ -817,7 +837,9 @@ function submit(): void {
                                 class="flex items-center justify-between gap-3 text-xs text-muted-foreground"
                             >
                                 <span>Defaults to your display name.</span>
-                                <span>{{ formState.meta_title.length }}/70</span>
+                                <span
+                                    >{{ formState.meta_title.length }}/70</span
+                                >
                             </div>
                             <InputError :message="errors.meta_title" />
                         </div>
@@ -834,7 +856,9 @@ function submit(): void {
                                 placeholder="A short description of you and your links"
                                 class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                             />
-                            <div class="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                            <div
+                                class="flex items-center justify-between gap-3 text-xs text-muted-foreground"
+                            >
                                 <span>Shown in search snippets.</span>
                                 <span>
                                     {{ formState.meta_description.length }}/160
@@ -1139,7 +1163,10 @@ function submit(): void {
                             </div>
                             <div class="space-y-1">
                                 <p class="font-semibold">
-                                    {{ formState.display_name || formState.username }}
+                                    {{
+                                        formState.display_name ||
+                                        formState.username
+                                    }}
                                 </p>
                                 <p class="text-sm opacity-70">
                                     @{{ formState.username }}

@@ -15,7 +15,6 @@ function profilePagePayload(User $user, array $overrides = []): array
         'theme' => 'indigo',
         'template' => 'classic',
         'is_published' => true,
-        'show_contact_form' => false,
     ], $overrides);
 }
 
@@ -120,8 +119,13 @@ test('protected pages reject contact messages before unlock', function () {
 
     $profile = Profile::factory()->create([
         'access_password' => Hash::make('secret-page'),
-        'show_contact_form' => true,
         'is_published' => true,
+    ]);
+
+    $profile->blocks()->create([
+        'type' => 'contact',
+        'position' => 0,
+        'is_active' => true,
     ]);
 
     $this->post(route('bio.contact', $profile->username), [

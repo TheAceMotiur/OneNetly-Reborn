@@ -6,6 +6,7 @@ use App\Models\Profile;
 use App\Models\User;
 use App\Models\WhatsAppContact;
 use App\Models\WhatsAppMessage;
+use App\Services\Ai\AutomationResponder;
 use App\Services\WhatsAppNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -135,6 +136,15 @@ class WhatsAppWebhookController extends Controller
             $notifier = app(WhatsAppNotifier::class);
 
             if ($notifier->keywordReply($profile, $from, $body, is_string($name) ? $name : null)) {
+                return;
+            }
+
+            if (app(AutomationResponder::class)->respond(
+                $profile,
+                $from,
+                $body,
+                is_string($name) ? $name : null,
+            )) {
                 return;
             }
         }

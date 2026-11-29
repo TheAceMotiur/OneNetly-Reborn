@@ -52,6 +52,10 @@ class AutomationActivity extends Model
      */
     public function label(): string
     {
+        if ($this->automation_key === 'ai_fallback') {
+            return __('AI fallback');
+        }
+
         $defaults = match ($this->tool) {
             'whatsapp' => WhatsAppAutomation::DEFAULTS,
             'facebook' => FacebookAutomation::DEFAULTS,

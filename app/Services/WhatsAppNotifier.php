@@ -9,7 +9,8 @@ use App\Models\Reservation;
 use App\Models\WhatsAppAutomation;
 use App\Models\WhatsAppContact;
 use App\Models\WhatsAppMessage;
-use Illuminate\Support\Str;
+use App\Support\Automations\KeywordRuleEvaluator;
+use App\Support\Automations\QuietHours;
 
 class WhatsAppNotifier
 {
@@ -96,6 +97,15 @@ class WhatsAppNotifier
      */
     public function welcome(Profile $profile, string $phone, ?string $name = null): void
     {
+        if (app(QuietHours::class)->isQuiet($profile)) {
+            $this->log($profile, 'welcome', 'new_contact', null, $phone, $name, null, __(
+                'Quiet hours are active until :time.',
+                ['time' => $profile->automation_quiet_end],
+            ));
+
+            return;
+        }
+
         $this->send($profile, 'welcome', 'new_contact', $phone, $name, [
             '{customer}' => $name ?: __('there'),
             '{restaurant}' => $profile->restaurantName(),
@@ -111,48 +121,60 @@ class WhatsAppNotifier
             return false;
         }
 
-        $haystack = Str::lower($body);
-
-        if (trim($haystack) === '') {
+        if (trim($body) === '') {
             return false;
         }
 
         $rules = $profile->whatsappAutomations()
             ->where('key', 'keyword')
             ->where('is_enabled', true)
-            ->orderBy('id')
             ->get();
 
-        foreach ($rules as $rule) {
-            $keywords = array_filter(array_map(
-                fn (string $keyword): string => Str::lower(trim($keyword)),
-                explode(',', (string) $rule->keywords),
-            ));
-
-            foreach ($keywords as $keyword) {
-                if (! str_contains($haystack, $keyword)) {
-                    continue;
-                }
-
-                $reply = trim(strtr((string) $rule->message, [
-                    '{customer}' => $name ?: __('there'),
-                    '{restaurant}' => $profile->restaurantName(),
-                ]));
-
-                if ($reply === '') {
-                    return false;
-                }
-
-                $message = app(WhatsAppClient::class)->sendText($profile, $phone, $reply, $name);
-
-                $this->touchContact($profile, $phone, $name, $message);
-                $this->log($profile, 'keyword', 'inbound_message', $message, $phone, $name, $rule->name);
-
-                return true;
-            }
+        if ($rules->isEmpty()) {
+            return false;
         }
 
-        return false;
+        $evaluation = app(KeywordRuleEvaluator::class)->evaluate($profile, $rules, $body, $phone);
+
+        if ($evaluation === null) {
+            return false;
+        }
+
+        $rule = $evaluation['rule'];
+
+        if ($evaluation['quiet']) {
+            $this->log($profile, 'keyword', 'inbound_message', null, $phone, $name, $rule->name, __(
+                'Quiet hours are active until :time.',
+                ['time' => $profile->automation_quiet_end],
+            ));
+
+            return true;
+        }
+
+        if ($evaluation['cooldown_minutes'] > 0) {
+            $this->log($profile, 'keyword', 'inbound_message', null, $phone, $name, $rule->name, __(
+                'This rule replied recently. It can answer this contact again in :minutes minutes.',
+                ['minutes' => $evaluation['cooldown_minutes']],
+            ));
+
+            return true;
+        }
+
+        $reply = trim(strtr((string) $rule->message, [
+            '{customer}' => $name ?: __('there'),
+            '{restaurant}' => $profile->restaurantName(),
+        ]));
+
+        if ($reply === '') {
+            return false;
+        }
+
+        $message = app(WhatsAppClient::class)->sendText($profile, $phone, $reply, $name);
+
+        $this->touchContact($profile, $phone, $name, $message);
+        $this->log($profile, 'keyword', 'inbound_message', $message, $phone, $name, $rule->name);
+
+        return true;
     }
 
     /**
@@ -216,7 +238,7 @@ class WhatsAppNotifier
     /**
      * Record the result of one automation run.
      */
-    private function log(Profile $profile, string $key, string $trigger, ?WhatsAppMessage $message, string $contact, ?string $name, ?string $rule = null): void
+    private function log(Profile $profile, string $key, string $trigger, ?WhatsAppMessage $message, string $contact, ?string $name, ?string $rule = null, ?string $detail = null): void
     {
         app(AutomationLogger::class)->record($profile, 'whatsapp', $key, match (true) {
             $message === null => AutomationActivity::STATUS_SKIPPED,
@@ -227,9 +249,9 @@ class WhatsAppNotifier
             'contact' => $contact,
             'contact_name' => $name,
             'rule' => $rule,
-            'detail' => $message === null
+            'detail' => $detail ?? ($message === null
                 ? (string) __('WhatsApp is not connected.')
-                : (is_string($message->error) ? $message->error : null),
+                : (is_string($message->error) ? $message->error : null)),
         ]);
     }
 

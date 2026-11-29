@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Bio;
 use App\Http\Controllers\Controller;
 use App\Mail\ProfileContactMessage;
 use App\Models\Profile;
+use App\Models\ProfileBlock;
 use App\Services\ProfileAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,7 +27,7 @@ class ProfileContactController extends Controller
             ->with('user')
             ->firstOrFail();
 
-        abort_unless($profile->show_contact_form, 404);
+        abort_unless($this->hasContactBlock($profile), 404);
 
         if (! $this->access->isUnlocked($request, $profile)) {
             return redirect()->to(route('bio.show', $profile->username, false));
@@ -65,5 +66,16 @@ class ProfileContactController extends Controller
         }
 
         return back();
+    }
+
+    /**
+     * Whether the page currently shows the contact form block.
+     */
+    private function hasContactBlock(Profile $profile): bool
+    {
+        return $profile->blocks()
+            ->where('type', ProfileBlock::TYPE_CONTACT)
+            ->where('is_active', true)
+            ->exists();
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AiCredential;
 use App\Services\SettingsService;
 use App\Support\AdSense;
 use Illuminate\Http\RedirectResponse;
@@ -39,6 +40,10 @@ class SettingsController extends Controller
         $values['instagram_app_secret'] = '';
         $twitterClientSecretSet = filled($values['twitter_client_secret'] ?? null);
         $values['twitter_client_secret'] = '';
+        $googleAiKeySet = filled($values['google_ai_api_key'] ?? null);
+        $values['google_ai_api_key'] = '';
+        $openRouterKeySet = filled($values['openrouter_api_key'] ?? null);
+        $values['openrouter_api_key'] = '';
 
         return Inertia::render('admin/settings/Index', [
             'groups' => config('settings.groups'),
@@ -53,6 +58,26 @@ class SettingsController extends Controller
             'instagramVerifyTokenSet' => $instagramVerifyTokenSet,
             'instagramAppSecretSet' => $instagramAppSecretSet,
             'twitterClientSecretSet' => $twitterClientSecretSet,
+            'googleAiKeySet' => $googleAiKeySet,
+            'openRouterKeySet' => $openRouterKeySet,
+            'aiCredentials' => AiCredential::query()
+                ->ordered()
+                ->get()
+                ->map(fn (AiCredential $credential): array => [
+                    'id' => $credential->id,
+                    'provider' => $credential->provider,
+                    'label' => $credential->label,
+                    'model' => $credential->model,
+                    'masked_key' => $credential->maskedKey(),
+                    'is_frozen' => $credential->isFrozen(),
+                    'frozen_until' => $credential->frozen_until?->toIso8601String(),
+                    'frozen_reason' => $credential->frozen_reason,
+                    'last_error' => $credential->last_error,
+                    'last_used_at' => $credential->last_used_at?->toIso8601String(),
+                    'position' => $credential->position,
+                ])
+                ->values()
+                ->all(),
         ]);
     }
 
@@ -121,6 +146,14 @@ class SettingsController extends Controller
 
         if (blank($data['twitter_client_secret'] ?? null)) {
             unset($data['twitter_client_secret']);
+        }
+
+        if (blank($data['google_ai_api_key'] ?? null)) {
+            unset($data['google_ai_api_key']);
+        }
+
+        if (blank($data['openrouter_api_key'] ?? null)) {
+            unset($data['openrouter_api_key']);
         }
 
         foreach ($definitions as $key => $definition) {

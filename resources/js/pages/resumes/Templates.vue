@@ -40,10 +40,14 @@ const previewAccents: Record<string, string> = {
     minimal: props.accents.teal ?? props.defaultAccent,
     sidebar: props.accents.violet ?? props.defaultAccent,
     technical: props.accents.emerald ?? props.defaultAccent,
+    corporate: props.accents.slate ?? props.defaultAccent,
+    timeline: props.accents.indigo ?? props.defaultAccent,
+    academic: props.accents.teal ?? props.defaultAccent,
+    bold: props.accents.rose ?? props.defaultAccent,
 };
 
 const previewFont = (template: string): string =>
-    template === 'executive' || template === 'classic' ? 'serif' : 'sans';
+    ['executive', 'classic', 'academic'].includes(template) ? 'serif' : 'sans';
 
 function useTemplate(template: ResumeTemplate): void {
     creating.value = template.key;
@@ -64,7 +68,7 @@ function useTemplate(template: ResumeTemplate): void {
         <div class="flex flex-wrap items-start justify-between gap-3">
             <Heading
                 title="Resume templates"
-                description="Six recruiter-friendly layouts. Every one prints to a clean A4 PDF and most are ATS friendly."
+                :description="`${props.templates.length} recruiter-friendly layouts. Every one prints to a clean A4 PDF, and most read cleanly in applicant tracking systems.`"
             />
             <Button variant="outline" as-child>
                 <Link href="/resumes">

@@ -104,8 +104,11 @@ type DashboardProps = {
         type_label: string;
         is_paid: boolean;
         expires_at: string | null;
+        expires_in_days: number | null;
+        reminder_days: number;
         links_used: number;
         link_limit: number | null;
+        at_link_limit: boolean;
         tools: {
             key: string;
             label: string;
@@ -232,10 +235,7 @@ const topClicks = computed(() =>
 );
 
 const dailyMax = computed(() =>
-    Math.max(
-        1,
-        ...props.daily.map((day) => Math.max(day.clicks, day.views)),
-    ),
+    Math.max(1, ...props.daily.map((day) => Math.max(day.clicks, day.views))),
 );
 
 const toolkit = computed(() => [
@@ -326,6 +326,14 @@ const planExpiry = computed(() =>
               year: 'numeric',
           })
         : null,
+);
+
+const planExpiring = computed(
+    () =>
+        props.plan.is_paid &&
+        props.plan.expires_in_days !== null &&
+        props.plan.expires_in_days >= 0 &&
+        props.plan.expires_in_days <= props.plan.reminder_days,
 );
 
 function statusClass(status: string): string {
@@ -476,7 +484,9 @@ async function writeToClipboard(text: string): Promise<boolean> {
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Card v-for="item in highlights" :key="item.label">
                 <CardHeader class="flex flex-row items-center justify-between">
-                    <CardTitle class="text-sm font-medium text-muted-foreground">
+                    <CardTitle
+                        class="text-sm font-medium text-muted-foreground"
+                    >
                         {{ item.label }}
                     </CardTitle>
                     <component
@@ -495,14 +505,18 @@ async function writeToClipboard(text: string): Promise<boolean> {
 
         <div class="grid gap-4 lg:grid-cols-3">
             <Card class="lg:col-span-2">
-                <CardHeader class="flex flex-wrap items-start justify-between gap-2">
+                <CardHeader
+                    class="flex flex-wrap items-start justify-between gap-2"
+                >
                     <div>
                         <CardTitle class="text-base">Last 7 days</CardTitle>
                         <p class="text-sm text-muted-foreground">
                             Page views compared with link clicks.
                         </p>
                     </div>
-                    <div class="flex items-center gap-4 text-xs text-muted-foreground">
+                    <div
+                        class="flex items-center gap-4 text-xs text-muted-foreground"
+                    >
                         <span class="flex items-center gap-1.5">
                             <span class="size-2.5 rounded-full bg-sky-400" />
                             Views
@@ -551,7 +565,10 @@ async function writeToClipboard(text: string): Promise<boolean> {
                         </div>
                     </div>
 
-                    <div v-if="props.topReferrers.length" class="mt-6 space-y-2">
+                    <div
+                        v-if="props.topReferrers.length"
+                        class="mt-6 space-y-2"
+                    >
                         <p
                             class="text-xs font-medium text-muted-foreground uppercase"
                         >
@@ -563,7 +580,9 @@ async function writeToClipboard(text: string): Promise<boolean> {
                                 :key="referrer.host"
                                 class="flex items-center justify-between gap-3"
                             >
-                                <span class="truncate">{{ referrer.host }}</span>
+                                <span class="truncate">{{
+                                    referrer.host
+                                }}</span>
                                 <span class="shrink-0 text-muted-foreground">
                                     {{ referrer.clicks }}
                                 </span>
@@ -584,7 +603,10 @@ async function writeToClipboard(text: string): Promise<boolean> {
                         Finish setting up
                     </CardTitle>
                     <p class="text-sm text-muted-foreground">
-                        {{ props.checklist.steps.filter((step) => step.done).length }}
+                        {{
+                            props.checklist.steps.filter((step) => step.done)
+                                .length
+                        }}
                         of {{ props.checklist.steps.length }} steps complete
                     </p>
                 </CardHeader>
@@ -700,7 +722,9 @@ async function writeToClipboard(text: string): Promise<boolean> {
                             {{ props.plan.name }} · {{ props.plan.type_label }}
                         </p>
                     </div>
-                    <Badge :variant="props.plan.is_paid ? 'default' : 'secondary'">
+                    <Badge
+                        :variant="props.plan.is_paid ? 'default' : 'secondary'"
+                    >
                         {{ props.plan.is_paid ? 'Paid' : 'Free' }}
                     </Badge>
                 </CardHeader>
@@ -714,7 +738,9 @@ async function writeToClipboard(text: string): Promise<boolean> {
                                 {{ linkLimitLabel }}
                             </span>
                         </div>
-                        <div class="h-1.5 overflow-hidden rounded-full bg-muted">
+                        <div
+                            class="h-1.5 overflow-hidden rounded-full bg-muted"
+                        >
                             <div
                                 :class="accent"
                                 class="h-full rounded-full"
@@ -724,7 +750,9 @@ async function writeToClipboard(text: string): Promise<boolean> {
                     </div>
 
                     <div class="space-y-2">
-                        <p class="text-xs font-medium text-muted-foreground uppercase">
+                        <p
+                            class="text-xs font-medium text-muted-foreground uppercase"
+                        >
                             Automation tools
                         </p>
                         <div
@@ -751,16 +779,40 @@ async function writeToClipboard(text: string): Promise<boolean> {
                         </p>
                     </div>
 
+                    <div
+                        v-if="props.plan.at_link_limit"
+                        class="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
+                    >
+                        You have used all {{ props.plan.link_limit }} links
+                        included in your plan.
+                        <Link
+                            :href="pricingIndex()"
+                            class="font-semibold underline underline-offset-4"
+                        >
+                            Upgrade for more
+                        </Link>
+                    </div>
+                    <div
+                        v-else-if="planExpiring"
+                        class="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
+                    >
+                        Your plan ends in
+                        {{ props.plan.expires_in_days }}
+                        {{ props.plan.expires_in_days === 1 ? 'day' : 'days' }}.
+                        <Link
+                            :href="pricingIndex()"
+                            class="font-semibold underline underline-offset-4"
+                        >
+                            Renew now
+                        </Link>
+                    </div>
+
                     <p v-if="planExpiry" class="text-xs text-muted-foreground">
                         Renews on {{ planExpiry }}
                     </p>
 
                     <div class="mt-auto flex flex-wrap gap-2">
-                        <Button
-                            v-if="!props.plan.is_paid"
-                            size="sm"
-                            as-child
-                        >
+                        <Button v-if="!props.plan.is_paid" size="sm" as-child>
                             <Link :href="pricingIndex()">
                                 <Zap class="size-4" />
                                 Upgrade
@@ -873,7 +925,9 @@ async function writeToClipboard(text: string): Promise<boolean> {
                             :key="link.id"
                             class="space-y-1.5"
                         >
-                            <div class="flex items-center justify-between gap-3">
+                            <div
+                                class="flex items-center justify-between gap-3"
+                            >
                                 <span class="truncate text-sm font-medium">
                                     {{ link.title }}
                                 </span>
@@ -926,7 +980,9 @@ async function writeToClipboard(text: string): Promise<boolean> {
         <Card>
             <CardHeader class="flex flex-row items-center justify-between">
                 <div>
-                    <CardTitle class="text-base">Recent automation runs</CardTitle>
+                    <CardTitle class="text-base"
+                        >Recent automation runs</CardTitle
+                    >
                     <p class="text-sm text-muted-foreground">
                         The latest replies and campaigns sent for your page.
                     </p>

@@ -17,7 +17,6 @@ type PublicProfile = {
     seo_title: string;
     seo_description: string;
     business_type: string | null;
-    contact_enabled: boolean;
     has_vcard: boolean;
     vcard_url: string;
     show_branding: boolean;
@@ -312,6 +311,146 @@ function sendMessage(): void {
                             allowfullscreen
                         />
                     </div>
+                    <section
+                        v-else-if="block.type === 'contact'"
+                        :class="[template.button]"
+                        class="rounded-xl p-5 text-left shadow-sm"
+                    >
+                        <div v-if="!contactSent">
+                            <h2
+                                class="flex items-center gap-2 text-sm font-semibold"
+                            >
+                                <Mail class="size-4" />
+                                Send a message
+                            </h2>
+                            <p :class="[template.muted]" class="mt-1 text-xs">
+                                Your message goes straight to
+                                {{ props.profile.display_name }}'s inbox.
+                            </p>
+
+                            <form
+                                class="mt-4 space-y-3"
+                                @submit.prevent="sendMessage"
+                            >
+                                <div class="grid gap-1">
+                                    <input
+                                        v-model="contactForm.name"
+                                        type="text"
+                                        placeholder="Your name"
+                                        autocomplete="name"
+                                        class="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
+                                    />
+                                    <p
+                                        v-if="contactForm.errors.name"
+                                        class="text-xs text-red-500"
+                                    >
+                                        {{ contactForm.errors.name }}
+                                    </p>
+                                </div>
+                                <div class="grid gap-1">
+                                    <input
+                                        v-model="contactForm.email"
+                                        type="email"
+                                        placeholder="Your email"
+                                        autocomplete="email"
+                                        class="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
+                                    />
+                                    <p
+                                        v-if="contactForm.errors.email"
+                                        class="text-xs text-red-500"
+                                    >
+                                        {{ contactForm.errors.email }}
+                                    </p>
+                                </div>
+                                <div class="grid gap-1">
+                                    <textarea
+                                        v-model="contactForm.message"
+                                        rows="4"
+                                        placeholder="Your message"
+                                        class="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
+                                    />
+                                    <p
+                                        v-if="contactForm.errors.message"
+                                        class="text-xs text-red-500"
+                                    >
+                                        {{ contactForm.errors.message }}
+                                    </p>
+                                </div>
+
+                                <div class="hidden" aria-hidden="true">
+                                    <label for="contact-website"
+                                        >Website</label
+                                    >
+                                    <input
+                                        id="contact-website"
+                                        v-model="contactForm.website"
+                                        type="text"
+                                        tabindex="-1"
+                                        autocomplete="off"
+                                    />
+                                </div>
+
+                                <button
+                                    type="submit"
+                                    :class="[accent]"
+                                    class="w-full rounded-lg px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                                    :disabled="contactForm.processing"
+                                >
+                                    {{
+                                        contactForm.processing
+                                            ? 'Sending…'
+                                            : 'Send message'
+                                    }}
+                                </button>
+                            </form>
+                        </div>
+
+                        <div v-else class="py-4 text-center">
+                            <p class="text-sm font-semibold">Message sent</p>
+                            <p :class="[template.muted]" class="mt-1 text-xs">
+                                Thanks! Your message was delivered.
+                            </p>
+                        </div>
+                    </section>
+                    <section
+                        v-else-if="block.type === 'subscribe'"
+                        :class="[template.button]"
+                        class="rounded-xl p-5 text-left shadow-sm"
+                    >
+                        <h2 class="flex items-center gap-2 text-sm font-semibold">
+                            <Mail class="size-4" />
+                            Get updates
+                        </h2>
+                        <p :class="[template.muted]" class="mt-1 text-xs">
+                            Join the email list for news and offers.
+                        </p>
+                        <form
+                            class="mt-3 flex gap-2"
+                            @submit.prevent="subscribe"
+                        >
+                            <input
+                                v-model="subscriberForm.email"
+                                type="email"
+                                required
+                                maxlength="120"
+                                placeholder="you@example.com"
+                                class="min-w-0 flex-1 rounded-lg border bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring"
+                            />
+                            <button
+                                type="submit"
+                                :disabled="subscriberForm.processing"
+                                class="rounded-lg bg-foreground px-3 py-2 text-sm font-semibold text-background disabled:opacity-50"
+                            >
+                                Join
+                            </button>
+                        </form>
+                        <p
+                            v-if="subscriberForm.errors.email"
+                            class="mt-2 text-xs text-red-500"
+                        >
+                            {{ subscriberForm.errors.email }}
+                        </p>
+                    </section>
                 </template>
 
                 <div
@@ -362,134 +501,6 @@ function sendMessage(): void {
                 >
                     No links yet.
                 </p>
-
-                <section
-                    v-if="props.profile.contact_enabled"
-                    :class="[template.button]"
-                    class="mt-4 rounded-xl p-5 text-left shadow-sm"
-                >
-                    <div v-if="!contactSent">
-                        <h2 class="flex items-center gap-2 text-sm font-semibold">
-                            <Mail class="size-4" />
-                            Send a message
-                        </h2>
-                        <p :class="[template.muted]" class="mt-1 text-xs">
-                            Your message goes straight to
-                            {{ props.profile.display_name }}'s inbox.
-                        </p>
-
-                        <form
-                            class="mt-4 space-y-3"
-                            @submit.prevent="sendMessage"
-                        >
-                            <div class="grid gap-1">
-                                <input
-                                    v-model="contactForm.name"
-                                    type="text"
-                                    placeholder="Your name"
-                                    autocomplete="name"
-                                    class="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
-                                />
-                                <p
-                                    v-if="contactForm.errors.name"
-                                    class="text-xs text-red-500"
-                                >
-                                    {{ contactForm.errors.name }}
-                                </p>
-                            </div>
-                            <div class="grid gap-1">
-                                <input
-                                    v-model="contactForm.email"
-                                    type="email"
-                                    placeholder="Your email"
-                                    autocomplete="email"
-                                    class="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
-                                />
-                                <p
-                                    v-if="contactForm.errors.email"
-                                    class="text-xs text-red-500"
-                                >
-                                    {{ contactForm.errors.email }}
-                                </p>
-                            </div>
-                            <div class="grid gap-1">
-                                <textarea
-                                    v-model="contactForm.message"
-                                    rows="4"
-                                    placeholder="Your message"
-                                    class="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
-                                />
-                                <p
-                                    v-if="contactForm.errors.message"
-                                    class="text-xs text-red-500"
-                                >
-                                    {{ contactForm.errors.message }}
-                                </p>
-                            </div>
-
-                            <div class="hidden" aria-hidden="true">
-                                <label for="contact-website">Website</label>
-                                <input
-                                    id="contact-website"
-                                    v-model="contactForm.website"
-                                    type="text"
-                                    tabindex="-1"
-                                    autocomplete="off"
-                                />
-                            </div>
-
-                            <button
-                                type="submit"
-                                :class="[accent]"
-                                class="w-full rounded-lg px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                                :disabled="contactForm.processing"
-                            >
-                                {{
-                                    contactForm.processing
-                                        ? 'Sending…'
-                                        : 'Send message'
-                                }}
-                            </button>
-                        </form>
-                    </div>
-
-                    <div v-else class="py-4 text-center">
-                        <p class="text-sm font-semibold">Message sent</p>
-                        <p :class="[template.muted]" class="mt-1 text-xs">
-                            Thanks! Your message was delivered.
-                        </p>
-                    </div>
-                </section>
-
-                <section class="mt-6 rounded-2xl border p-5">
-                    <div class="flex items-center gap-2">
-                        <Mail class="size-4 opacity-70" />
-                        <p class="text-sm font-semibold">Get updates</p>
-                    </div>
-                    <p :class="[template.muted]" class="mt-1 text-xs">
-                        Join the email list for news and offers.
-                    </p>
-                    <form class="mt-3 flex gap-2" @submit.prevent="subscribe">
-                        <input
-                            v-model="subscriberForm.email"
-                            type="email"
-                            required
-                            maxlength="120"
-                            placeholder="you@example.com"
-                            class="min-w-0 flex-1 rounded-lg border bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring"
-                        />
-                        <button
-                            type="submit"
-                            :disabled="subscriberForm.processing"
-                            class="rounded-lg bg-foreground px-3 py-2 text-sm font-semibold text-background disabled:opacity-50"
-                        >
-                            Join
-                        </button>
-                    </form>
-                    <p v-if="subscriberForm.errors.email" class="mt-2 text-xs text-red-500">
-                        {{ subscriberForm.errors.email }}
-                    </p>
-                </section>
             </main>
 
             <footer

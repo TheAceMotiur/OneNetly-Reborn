@@ -31,6 +31,10 @@ class ProfileBlock extends Model
 
     public const TYPE_DIVIDER = 'divider';
 
+    public const TYPE_CONTACT = 'contact';
+
+    public const TYPE_SUBSCRIBE = 'subscribe';
+
     /**
      * The block types a page can contain.
      *
@@ -42,6 +46,8 @@ class ProfileBlock extends Model
         self::TYPE_IMAGE => 'Image',
         self::TYPE_VIDEO => 'Video',
         self::TYPE_DIVIDER => 'Divider',
+        self::TYPE_CONTACT => 'Contact form',
+        self::TYPE_SUBSCRIBE => 'Email signup',
     ];
 
     /**

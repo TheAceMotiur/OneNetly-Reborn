@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import {
     BarChart3,
     ExternalLink,
+    Globe,
     LayoutDashboard,
     Package,
     Percent,
     Receipt,
     Settings,
-    Users,
-    Globe,
     UserRound,
+    Users,
 } from '@lucide/vue';
+import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
@@ -26,6 +27,7 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard as userDashboard, home } from '@/routes';
 import { analytics, dashboard } from '@/routes/admin';
+import { index as adminCouponsIndex } from '@/routes/admin/coupons';
 import { index as adminPlansIndex } from '@/routes/admin/plans';
 import { index as adminProfilesIndex } from '@/routes/admin/profiles';
 import { index as adminPurchasesIndex } from '@/routes/admin/purchases';
@@ -33,7 +35,12 @@ import { edit as adminSettingsEdit } from '@/routes/admin/settings';
 import { index as adminUsersIndex } from '@/routes/admin/users';
 import type { NavItem } from '@/types';
 
-const adminNavItems: NavItem[] = [
+const page = usePage();
+const alerts = computed<Record<string, number>>(() => {
+    return (page.props.alerts as Record<string, number> | undefined) ?? {};
+});
+
+const overviewNavItems: NavItem[] = [
     {
         title: 'Overview',
         href: dashboard(),
@@ -44,16 +51,23 @@ const adminNavItems: NavItem[] = [
         href: analytics(),
         icon: BarChart3,
     },
+];
+
+const customerNavItems = computed<NavItem[]>(() => [
     {
         title: 'Users',
         href: adminUsersIndex(),
         icon: Users,
+        badge: alerts.value.unverified_users,
     },
     {
         title: 'Bio pages',
         href: adminProfilesIndex(),
         icon: Globe,
     },
+]);
+
+const revenueNavItems = computed<NavItem[]>(() => [
     {
         title: 'Plans',
         href: adminPlansIndex(),
@@ -61,14 +75,18 @@ const adminNavItems: NavItem[] = [
     },
     {
         title: 'Coupons',
-        href: '/admin/coupons',
+        href: adminCouponsIndex(),
         icon: Percent,
     },
     {
         title: 'Purchases',
         href: adminPurchasesIndex(),
         icon: Receipt,
+        badge: alerts.value.pending_purchases,
     },
+]);
+
+const configurationNavItems: NavItem[] = [
     {
         title: 'Settings',
         href: adminSettingsEdit(),
@@ -110,7 +128,10 @@ const accountNavItems: NavItem[] = [
         </SidebarHeader>
 
         <SidebarContent>
-            <NavMain :items="adminNavItems" label="Administration" />
+            <NavMain :items="overviewNavItems" label="Overview" />
+            <NavMain :items="customerNavItems" label="Customers" />
+            <NavMain :items="revenueNavItems" label="Revenue" />
+            <NavMain :items="configurationNavItems" label="Configuration" />
             <NavMain :items="accountNavItems" label="My account" />
         </SidebarContent>
 

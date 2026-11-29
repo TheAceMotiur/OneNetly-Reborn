@@ -6,7 +6,9 @@ use App\Enums\PurchaseStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateUserAdminRequest;
 use App\Models\Plan;
+use App\Models\Purchase;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -16,30 +18,75 @@ use Inertia\Response;
 class UserController extends Controller
 {
     /**
-     * Show the list of users.
+     * Show the list of users, searchable and filterable by account state.
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $data = $request->validate([
+            'search' => ['nullable', 'string', 'max:120'],
+            'filter' => ['nullable', 'string', Rule::in(['all', 'admins', 'paid', 'free'])],
+        ]);
+
+        $search = trim((string) ($data['search'] ?? ''));
+        $filter = (string) ($data['filter'] ?? 'all');
+
+        $activeSubscription = fn (Builder $query): Builder => $query
+            ->where('status', PurchaseStatus::Completed)
+            ->where(fn (Builder $inner) => $inner->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->whereHas('plan', fn (Builder $plan) => $plan->whereNotIn('plan_type', ['free', 'tool', 'bundle']));
+
         $users = User::query()
             ->select(['id', 'name', 'email', 'is_admin', 'email_verified_at', 'created_at'])
+            ->withCount('profiles')
+            ->with(['purchases' => fn ($query) => $query
+                ->where('status', PurchaseStatus::Completed)
+                ->where(fn (Builder $inner) => $inner->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                ->with('plan:id,name,plan_type')
+                ->latest('id')])
+            ->when($search !== '', fn (Builder $query) => $query->where(function (Builder $inner) use ($search): void {
+                $inner->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%");
+            }))
+            ->when($filter === 'admins', fn (Builder $query) => $query->where('is_admin', true))
+            ->when($filter === 'paid', fn (Builder $query) => $query->whereHas('purchases', $activeSubscription))
+            ->when($filter === 'free', fn (Builder $query) => $query->whereDoesntHave('purchases', $activeSubscription))
             ->latest()
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
         return Inertia::render('admin/users/Index', [
-            'users' => $users->through(fn (User $user): array => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'is_admin' => $user->is_admin,
-                'email_verified_at' => $user->email_verified_at,
-                'created_at' => $user->created_at,
-                'plan_id' => $user->currentPlan()?->id,
-                'plan_name' => $user->currentPlan()?->name,
-            ]),
+            'users' => $users->through(function (User $user): array {
+                $purchase = $user->purchases->first(
+                    fn (Purchase $purchase): bool => ! in_array($purchase->plan?->plan_type, ['tool', 'bundle'], true),
+                );
+
+                return [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'is_admin' => $user->is_admin,
+                    'email_verified_at' => $user->email_verified_at,
+                    'created_at' => $user->created_at,
+                    'pages' => $user->profiles_count,
+                    'plan_id' => $purchase?->plan_id,
+                    'plan_name' => $purchase?->plan?->name,
+                    'plan_expires_at' => $purchase?->expires_at?->toIso8601String(),
+                ];
+            }),
             'plans' => Plan::query()
                 ->where('is_active', true)
                 ->orderBy('position')
                 ->get(['id', 'name', 'plan_type']),
+            'filters' => [
+                'search' => $search,
+                'filter' => $filter,
+            ],
+            'counts' => [
+                'all' => User::query()->count(),
+                'admins' => User::query()->where('is_admin', true)->count(),
+                'paid' => User::query()->whereHas('purchases', $activeSubscription)->count(),
+                'free' => User::query()->whereDoesntHave('purchases', $activeSubscription)->count(),
+            ],
         ]);
     }
 

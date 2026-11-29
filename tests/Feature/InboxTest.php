@@ -12,7 +12,12 @@ test('contact form messages are stored and emailed', function () {
 
     $profile = Profile::factory()->create([
         'is_published' => true,
-        'show_contact_form' => true,
+    ]);
+
+    $profile->blocks()->create([
+        'type' => 'contact',
+        'position' => 0,
+        'is_active' => true,
     ]);
 
     $this->post(route('bio.contact', $profile->username), [

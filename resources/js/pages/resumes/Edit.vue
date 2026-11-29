@@ -14,6 +14,7 @@ import {
     Trash2,
 } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import AiAssist from '@/components/AiAssist.vue';
 import ResumePreview from '@/components/resume/ResumePreview.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -278,15 +279,19 @@ onBeforeUnmount(() => {
 });
 
 function togglePublic(): void {
-    router.post(`/resumes/${props.resume.id}/publish`, {}, {
-        preserveScroll: true,
-        onStart: () => {
-            publishing.value = true;
+    router.post(
+        `/resumes/${props.resume.id}/publish`,
+        {},
+        {
+            preserveScroll: true,
+            onStart: () => {
+                publishing.value = true;
+            },
+            onFinish: () => {
+                publishing.value = false;
+            },
         },
-        onFinish: () => {
-            publishing.value = false;
-        },
-    });
+    );
 }
 
 async function copyLink(): Promise<void> {
@@ -303,6 +308,17 @@ async function copyLink(): Promise<void> {
     } catch {
         copied.value = false;
     }
+}
+
+function applySummary(result: { text: string }): void {
+    form.content.basics.summary = result.text.slice(0, 2000);
+}
+
+function applyBullets(
+    entry: { bullets: string },
+    result: { text: string },
+): void {
+    entry.bullets = result.text.slice(0, 4000);
 }
 
 function addExperience(): void {
@@ -368,7 +384,9 @@ function moveEntry(
 <template>
     <Head :title="`${props.resume.title} — Builder`" />
 
-    <div class="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
+    <div
+        class="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4"
+    >
         <div
             class="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3"
         >
@@ -492,7 +510,9 @@ function moveEntry(
             <div class="space-y-4">
                 <Card>
                     <CardHeader>
-                        <CardTitle class="text-base">Template & style</CardTitle>
+                        <CardTitle class="text-base"
+                            >Template & style</CardTitle
+                        >
                     </CardHeader>
                     <CardContent class="space-y-4">
                         <div class="grid gap-2">
@@ -543,7 +563,9 @@ function moveEntry(
                         </div>
 
                         <div class="grid gap-2">
-                            <span class="text-sm font-medium">Accent colour</span>
+                            <span class="text-sm font-medium"
+                                >Accent colour</span
+                            >
                             <div class="flex flex-wrap gap-2">
                                 <button
                                     v-for="(hex, key) in props.accents"
@@ -567,7 +589,9 @@ function moveEntry(
 
                 <Card>
                     <CardHeader>
-                        <CardTitle class="text-base">Personal details</CardTitle>
+                        <CardTitle class="text-base"
+                            >Personal details</CardTitle
+                        >
                     </CardHeader>
                     <CardContent class="grid gap-3 sm:grid-cols-2">
                         <div class="grid gap-2 sm:col-span-2">
@@ -597,7 +621,9 @@ function moveEntry(
                             />
                         </div>
                         <div class="grid gap-2">
-                            <label for="resume-email" class="text-sm font-medium"
+                            <label
+                                for="resume-email"
+                                class="text-sm font-medium"
                                 >Email</label
                             >
                             <input
@@ -609,7 +635,9 @@ function moveEntry(
                             />
                         </div>
                         <div class="grid gap-2">
-                            <label for="resume-phone" class="text-sm font-medium"
+                            <label
+                                for="resume-phone"
+                                class="text-sm font-medium"
                                 >Phone</label
                             >
                             <input
@@ -680,12 +708,30 @@ function moveEntry(
                                 {{ form.content.basics.summary.length }}/2000
                                 characters
                             </p>
+                            <AiAssist
+                                feature="resume_summary"
+                                label="Write this summary with AI"
+                                placeholder="A product designer with eight years in fintech"
+                                :context="{
+                                    role: form.content.basics.headline,
+                                    experience: form.content.experience
+                                        .map(
+                                            (item) =>
+                                                `${item.title} at ${item.company}: ${item.bullets}`,
+                                        )
+                                        .join(' | ')
+                                        .slice(0, 1500),
+                                }"
+                                @generated="applySummary"
+                            />
                         </div>
                     </CardContent>
                 </Card>
 
                 <Card id="resume-experience" class="scroll-mt-24">
-                    <CardHeader class="flex flex-row items-center justify-between">
+                    <CardHeader
+                        class="flex flex-row items-center justify-between"
+                    >
                         <CardTitle class="text-base">Experience</CardTitle>
                         <Button
                             size="sm"
@@ -711,7 +757,9 @@ function moveEntry(
                             :key="`experience-${index}`"
                             class="space-y-3 rounded-lg border p-3"
                         >
-                            <div class="flex items-center justify-between gap-2">
+                            <div
+                                class="flex items-center justify-between gap-2"
+                            >
                                 <p class="text-sm font-medium">
                                     Role {{ index + 1 }}
                                 </p>
@@ -723,7 +771,9 @@ function moveEntry(
                                         type="button"
                                         :disabled="index === 0"
                                         aria-label="Move role up"
-                                        @click="moveEntry('experience', index, -1)"
+                                        @click="
+                                            moveEntry('experience', index, -1)
+                                        "
                                     >
                                         <ArrowUp class="size-3.5" />
                                     </Button>
@@ -737,7 +787,9 @@ function moveEntry(
                                             form.content.experience.length - 1
                                         "
                                         aria-label="Move role down"
-                                        @click="moveEntry('experience', index, 1)"
+                                        @click="
+                                            moveEntry('experience', index, 1)
+                                        "
                                     >
                                         <ArrowDown class="size-3.5" />
                                     </Button>
@@ -843,13 +895,26 @@ function moveEntry(
                                     One achievement per line. Numbers make them
                                     land.
                                 </p>
+                                <AiAssist
+                                    feature="resume_bullets"
+                                    label="Improve these highlights with AI"
+                                    placeholder="Add measurable outcomes"
+                                    :context="{
+                                        role: entry.title,
+                                        company: entry.company,
+                                        highlights: entry.bullets,
+                                    }"
+                                    @generated="applyBullets(entry, $event)"
+                                />
                             </div>
                         </div>
                     </CardContent>
                 </Card>
 
                 <Card id="resume-education" class="scroll-mt-24">
-                    <CardHeader class="flex flex-row items-center justify-between">
+                    <CardHeader
+                        class="flex flex-row items-center justify-between"
+                    >
                         <CardTitle class="text-base">Education</CardTitle>
                         <Button
                             size="sm"
@@ -875,7 +940,9 @@ function moveEntry(
                             :key="`education-${index}`"
                             class="space-y-3 rounded-lg border p-3"
                         >
-                            <div class="flex items-center justify-between gap-2">
+                            <div
+                                class="flex items-center justify-between gap-2"
+                            >
                                 <p class="text-sm font-medium">
                                     Education {{ index + 1 }}
                                 </p>
@@ -887,7 +954,9 @@ function moveEntry(
                                         type="button"
                                         :disabled="index === 0"
                                         aria-label="Move education up"
-                                        @click="moveEntry('education', index, -1)"
+                                        @click="
+                                            moveEntry('education', index, -1)
+                                        "
                                     >
                                         <ArrowUp class="size-3.5" />
                                     </Button>
@@ -901,7 +970,9 @@ function moveEntry(
                                             form.content.education.length - 1
                                         "
                                         aria-label="Move education down"
-                                        @click="moveEntry('education', index, 1)"
+                                        @click="
+                                            moveEntry('education', index, 1)
+                                        "
                                     >
                                         <ArrowDown class="size-3.5" />
                                     </Button>
@@ -911,9 +982,7 @@ function moveEntry(
                                         class="size-7 text-destructive"
                                         type="button"
                                         aria-label="Remove education"
-                                        @click="
-                                            removeEntry('education', index)
-                                        "
+                                        @click="removeEntry('education', index)"
                                     >
                                         <Trash2 class="size-3.5" />
                                     </Button>
@@ -997,7 +1066,9 @@ function moveEntry(
                 </Card>
 
                 <Card id="resume-skills" class="scroll-mt-24">
-                    <CardHeader class="flex flex-row items-center justify-between">
+                    <CardHeader
+                        class="flex flex-row items-center justify-between"
+                    >
                         <CardTitle class="text-base">Skills</CardTitle>
                         <Button
                             size="sm"
@@ -1024,9 +1095,7 @@ function moveEntry(
                             class="flex flex-wrap items-start gap-2 rounded-lg border p-3"
                         >
                             <div class="grid min-w-32 flex-1 gap-2">
-                                <label class="text-xs font-medium"
-                                    >Group</label
-                                >
+                                <label class="text-xs font-medium">Group</label>
                                 <input
                                     v-model="entry.group"
                                     :class="inputClass"
@@ -1086,7 +1155,9 @@ function moveEntry(
                 </Card>
 
                 <Card id="resume-projects" class="scroll-mt-24">
-                    <CardHeader class="flex flex-row items-center justify-between">
+                    <CardHeader
+                        class="flex flex-row items-center justify-between"
+                    >
                         <CardTitle class="text-base">Projects</CardTitle>
                         <Button
                             size="sm"
@@ -1112,7 +1183,9 @@ function moveEntry(
                             :key="`project-${index}`"
                             class="space-y-3 rounded-lg border p-3"
                         >
-                            <div class="flex items-center justify-between gap-2">
+                            <div
+                                class="flex items-center justify-between gap-2"
+                            >
                                 <p class="text-sm font-medium">
                                     Project {{ index + 1 }}
                                 </p>
@@ -1124,7 +1197,9 @@ function moveEntry(
                                         type="button"
                                         :disabled="index === 0"
                                         aria-label="Move project up"
-                                        @click="moveEntry('projects', index, -1)"
+                                        @click="
+                                            moveEntry('projects', index, -1)
+                                        "
                                     >
                                         <ArrowUp class="size-3.5" />
                                     </Button>
@@ -1197,7 +1272,9 @@ function moveEntry(
                 </Card>
 
                 <Card>
-                    <CardHeader class="flex flex-row items-center justify-between">
+                    <CardHeader
+                        class="flex flex-row items-center justify-between"
+                    >
                         <CardTitle class="text-base">Certifications</CardTitle>
                         <Button
                             size="sm"
@@ -1219,7 +1296,8 @@ function moveEntry(
                         </p>
 
                         <div
-                            v-for="(entry, index) in form.content.certifications"
+                            v-for="(entry, index) in form.content
+                                .certifications"
                             :key="`certification-${index}`"
                             class="flex flex-wrap items-start gap-2 rounded-lg border p-3"
                         >
@@ -1302,7 +1380,9 @@ function moveEntry(
                 </Card>
 
                 <Card>
-                    <CardHeader class="flex flex-row items-center justify-between">
+                    <CardHeader
+                        class="flex flex-row items-center justify-between"
+                    >
                         <CardTitle class="text-base">Languages</CardTitle>
                         <Button
                             size="sm"
@@ -1339,9 +1419,7 @@ function moveEntry(
                                 />
                             </div>
                             <div class="grid min-w-36 flex-1 gap-2">
-                                <label class="text-xs font-medium"
-                                    >Level</label
-                                >
+                                <label class="text-xs font-medium">Level</label>
                                 <input
                                     v-model="entry.level"
                                     :class="inputClass"
@@ -1483,7 +1561,11 @@ function moveEntry(
                 </p>
 
                 <div class="mt-3 flex flex-wrap gap-2">
-                    <Button class="flex-1" :disabled="form.processing" @click="save">
+                    <Button
+                        class="flex-1"
+                        :disabled="form.processing"
+                        @click="save"
+                    >
                         <Check class="size-4" />
                         {{ form.processing ? 'Saving…' : 'Save resume' }}
                     </Button>

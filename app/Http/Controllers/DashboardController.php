@@ -160,8 +160,13 @@ class DashboardController extends Controller
                 'type_label' => $plan?->typeDisplayName() ?? 'Starter',
                 'is_paid' => $plan !== null && ! $plan->isFree(),
                 'expires_at' => $planPurchase?->expires_at?->toIso8601String(),
+                'expires_in_days' => $planPurchase?->expires_at === null
+                    ? null
+                    : (int) now()->startOfDay()->diffInDays($planPurchase->expires_at->copy()->startOfDay(), false),
+                'reminder_days' => (int) setting('plan_reminder_days', 3),
                 'links_used' => $profile->links->count(),
                 'link_limit' => $linkLimit,
+                'at_link_limit' => $linkLimit !== null && $linkLimit > 0 && $profile->links->count() >= $linkLimit,
                 'tools' => array_map(
                     fn (string $key): array => [
                         'key' => $key,

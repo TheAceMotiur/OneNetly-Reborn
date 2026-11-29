@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Ai\AutomationSuggestionController;
 use App\Http\Controllers\WhatsApp\AutomationController;
 use App\Http\Controllers\WhatsApp\CampaignController;
 use App\Http\Controllers\WhatsApp\ContactController;
@@ -23,6 +24,12 @@ Route::middleware(['auth', 'verified', 'tool:whatsapp'])->prefix('whatsapp')->na
     Route::delete('campaigns/{campaign}', [CampaignController::class, 'destroy'])->name('campaigns.destroy');
 
     Route::put('automations', [AutomationController::class, 'update'])->name('automations.update');
+    Route::put('automations/quiet-hours', [AutomationController::class, 'updateQuietHours'])->name('automations.quiet-hours.update');
+    Route::post('automations/test', [AutomationController::class, 'test'])->name('automations.test');
+    Route::put('automations/ai-fallback', [AutomationController::class, 'updateAiFallback'])->name('automations.ai-fallback.update');
+    Route::post('automations/suggest', AutomationSuggestionController::class)
+        ->middleware('throttle:6,1')
+        ->name('automations.suggest');
     Route::post('automations/keywords', [AutomationController::class, 'storeKeyword'])->name('automations.keywords.store');
     Route::patch('automations/keywords/{automation}', [AutomationController::class, 'updateKeyword'])->name('automations.keywords.update');
     Route::delete('automations/keywords/{automation}', [AutomationController::class, 'destroyKeyword'])->name('automations.keywords.destroy');
