@@ -21,7 +21,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['profile_id', 'tool', 'automation_key', 'rule_name', 'trigger', 'contact', 'contact_name', 'status', 'detail'])]
+#[Fillable(['profile_id', 'flow_id', 'tool', 'automation_key', 'step_index', 'option_label', 'rule_name', 'trigger', 'contact', 'contact_name', 'status', 'detail'])]
 class AutomationActivity extends Model
 {
     public const STATUS_SENT = 'sent';
@@ -54,6 +54,14 @@ class AutomationActivity extends Model
     {
         if ($this->automation_key === 'ai_fallback') {
             return __('AI fallback');
+        }
+
+        if ($this->automation_key === 'opt_out') {
+            return __('Consent');
+        }
+
+        if ($this->automation_key === 'flow') {
+            return $this->rule_name ?: __('Flow');
         }
 
         $defaults = match ($this->tool) {

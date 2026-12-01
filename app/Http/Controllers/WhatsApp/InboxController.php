@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\WhatsApp;
 
 use App\Http\Controllers\Controller;
+use App\Models\AutomationPause;
 use App\Models\WhatsAppContact;
 use App\Services\WhatsAppClient;
 use Illuminate\Http\RedirectResponse;
@@ -40,7 +41,9 @@ class InboxController extends Controller
 
             $contact->update(['last_messaged_at' => now()]);
 
-            Inertia::flash('toast', ['type' => 'success', 'message' => __('Reply sent.')]);
+            AutomationPause::pause($profile, 'whatsapp', $phone);
+
+            Inertia::flash('toast', ['type' => 'success', 'message' => __('Reply sent. Automations are paused for this conversation for 24 hours.')]);
         } else {
             Inertia::flash('toast', [
                 'type' => 'error',

@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Twitter;
 
 use App\Http\Controllers\Controller;
 use App\Models\AutomationActivity;
+use App\Models\AutomationFlow;
+use App\Models\AutomationPause;
 use App\Models\TwitterAutomation;
 use App\Models\TwitterMention;
 use App\Models\TwitterPost;
+use App\Support\Automations\FlowAnalytics;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -25,6 +28,7 @@ class DashboardController extends Controller
 
         $automationRows = $profile->twitterAutomations()->whereIn('key', array_keys(TwitterAutomation::DEFAULTS))->get()->keyBy('key')->all();
         $keywordRules = $profile->twitterAutomations()->where('key', 'keyword')->get();
+        $flows = $profile->automationFlows()->where('platform', 'twitter')->get();
 
         $posts = $profile->twitterPosts()->limit(50)->get();
         $mentions = $profile->twitterMentions()->limit(50)->get();
@@ -66,6 +70,11 @@ class DashboardController extends Controller
                     'is_enabled' => $rule->is_enabled,
                 ])
                 ->all(),
+            'flows' => $flows->map->payload()->all(),
+            'flowTriggers' => AutomationFlow::triggersFor('twitter'),
+            'flowStats' => app(FlowAnalytics::class)->forFlows($flows),
+            'paused' => $profile->automationsPaused('twitter'),
+            'pauses' => AutomationPause::activeFor($profile, 'twitter'),
             'automationActivity' => AutomationActivity::panelFor($profile, 'twitter'),
             'posts' => $posts
                 ->map(fn (TwitterPost $post): array => [

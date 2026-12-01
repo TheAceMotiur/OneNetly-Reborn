@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Instagram;
 
 use App\Http\Controllers\Controller;
 use App\Models\AutomationActivity;
+use App\Models\AutomationFlow;
+use App\Models\AutomationPause;
 use App\Models\InstagramAutomation;
 use App\Models\InstagramMessage;
+use App\Support\Automations\FlowAnalytics;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,6 +27,7 @@ class DashboardController extends Controller
 
         $automationRows = $profile->instagramAutomations()->whereIn('key', array_keys(InstagramAutomation::DEFAULTS))->get()->keyBy('key')->all();
         $keywordRules = $profile->instagramAutomations()->where('key', 'keyword')->get();
+        $flows = $profile->automationFlows()->where('platform', 'instagram')->get();
 
         $messages = $profile->instagramMessages()
             ->where('channel', 'messenger')
@@ -87,6 +91,11 @@ class DashboardController extends Controller
                     'is_enabled' => $rule->is_enabled,
                 ])
                 ->all(),
+            'flows' => $flows->map->payload()->all(),
+            'flowTriggers' => AutomationFlow::triggersFor('instagram'),
+            'flowStats' => app(FlowAnalytics::class)->forFlows($flows),
+            'paused' => $profile->automationsPaused('instagram'),
+            'pauses' => AutomationPause::activeFor($profile, 'instagram'),
             'automationActivity' => AutomationActivity::panelFor($profile, 'instagram'),
             'messages' => $messages
                 ->map(fn (InstagramMessage $message): array => [

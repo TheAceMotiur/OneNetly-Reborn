@@ -6,6 +6,9 @@ use App\Models\AutomationActivity;
 use App\Models\FacebookAutomation;
 use App\Models\FacebookMessage;
 use App\Models\Profile;
+use App\Services\Automations\AutomationGuard;
+use App\Services\Automations\FlowRunner;
+use App\Services\Automations\OptOutHandler;
 use Illuminate\Support\Str;
 
 class FacebookNotifier
@@ -50,11 +53,28 @@ class FacebookNotifier
             'meta' => $event,
         ]);
 
-        if ($body !== '' && $this->keywordReply($profile, $psid, $body)) {
-            return;
+        if ($body !== '') {
+            if (app(OptOutHandler::class)->handle($profile, 'facebook', $psid, $body)) {
+                return;
+            }
+
+            if (app(AutomationGuard::class)->blocked($profile, 'facebook', $psid)) {
+                return;
+            }
+
+            $flows = app(FlowRunner::class);
+
+            // A conversation already inside a flow answers first, then a matching flow starts.
+            if ($flows->advance($profile, 'facebook', $psid, $body) || $flows->start($profile, 'facebook', $psid, $body)) {
+                return;
+            }
+
+            if ($this->keywordReply($profile, $psid, $body)) {
+                return;
+            }
         }
 
-        if ($isNewConversation) {
+        if ($isNewConversation && ! app(AutomationGuard::class)->blocked($profile, 'facebook', $psid)) {
             $this->welcome($profile, $psid);
         }
     }
@@ -99,6 +119,14 @@ class FacebookNotifier
             'external_id' => $commentId,
             'meta' => $value,
         ]);
+
+        if (app(AutomationGuard::class)->blocked($profile, 'facebook', $authorId)) {
+            return;
+        }
+
+        if (app(FlowRunner::class)->start($profile, 'facebook', $authorId, $commentBody, $authorName, ['comment'], $commentId, true)) {
+            return;
+        }
 
         $this->sendCommentDm($profile, $commentId, $authorId, $authorName, $commentBody);
 

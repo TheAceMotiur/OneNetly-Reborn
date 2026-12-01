@@ -21,6 +21,7 @@ import {
 import { computed, reactive, ref } from 'vue';
 import AiAssist from '@/components/AiAssist.vue';
 import AutomationActivityPanel from '@/components/AutomationActivityPanel.vue';
+import AutomationPauseCard from '@/components/AutomationPauseCard.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -131,6 +132,12 @@ const props = defineProps<{
         end: string;
         timezone: string;
     };
+    paused: boolean;
+    pauses: {
+        contact: string;
+        paused_until: string | null;
+        reason: string | null;
+    }[];
     automationActivity: AutomationRun[];
     stats: {
         contacts: number;
@@ -1031,7 +1038,13 @@ const contactImport = reactive({ busy: false });
             </Card>
         </div>
 
-        <div v-else-if="activeTab === 'automations'">
+        <div v-else-if="activeTab === 'automations'" class="space-y-6">
+            <AutomationPauseCard
+                platform="whatsapp"
+                :paused="props.paused"
+                :pauses="props.pauses"
+            />
+
             <form class="space-y-4" @submit.prevent="saveAutomations">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <p class="text-sm text-muted-foreground">

@@ -9,6 +9,7 @@ use App\Models\Reservation;
 use App\Models\WhatsAppAutomation;
 use App\Models\WhatsAppContact;
 use App\Models\WhatsAppMessage;
+use App\Services\Automations\AutomationGuard;
 use App\Support\Automations\KeywordRuleEvaluator;
 use App\Support\Automations\QuietHours;
 
@@ -185,6 +186,10 @@ class WhatsAppNotifier
     private function send(Profile $profile, string $key, string $trigger, ?string $phone, ?string $name, array $replacements): void
     {
         if (blank($phone) || ! isset(WhatsAppAutomation::DEFAULTS[$key])) {
+            return;
+        }
+
+        if (app(AutomationGuard::class)->blocked($profile, 'whatsapp', (string) $phone)) {
             return;
         }
 

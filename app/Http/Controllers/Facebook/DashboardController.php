@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Facebook;
 
 use App\Http\Controllers\Controller;
 use App\Models\AutomationActivity;
+use App\Models\AutomationFlow;
+use App\Models\AutomationPause;
 use App\Models\FacebookAutomation;
 use App\Models\FacebookMessage;
+use App\Support\Automations\FlowAnalytics;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,6 +27,7 @@ class DashboardController extends Controller
 
         $automationRows = $profile->facebookAutomations()->whereIn('key', array_keys(FacebookAutomation::DEFAULTS))->get()->keyBy('key')->all();
         $keywordRules = $profile->facebookAutomations()->where('key', 'keyword')->get();
+        $flows = $profile->automationFlows()->where('platform', 'facebook')->get();
 
         $messages = $profile->facebookMessages()
             ->where('channel', 'messenger')
@@ -87,6 +91,11 @@ class DashboardController extends Controller
                     'is_enabled' => $rule->is_enabled,
                 ])
                 ->all(),
+            'flows' => $flows->map->payload()->all(),
+            'flowTriggers' => AutomationFlow::triggersFor('facebook'),
+            'flowStats' => app(FlowAnalytics::class)->forFlows($flows),
+            'paused' => $profile->automationsPaused('facebook'),
+            'pauses' => AutomationPause::activeFor($profile, 'facebook'),
             'automationActivity' => AutomationActivity::panelFor($profile, 'facebook'),
             'messages' => $messages
                 ->map(fn (FacebookMessage $message): array => [

@@ -5,6 +5,9 @@ namespace App\Services;
 use App\Models\AutomationActivity;
 use App\Models\Profile;
 use App\Models\TwitterAutomation;
+use App\Services\Automations\AutomationGuard;
+use App\Services\Automations\FlowRunner;
+use App\Services\Automations\OptOutHandler;
 use Illuminate\Support\Str;
 
 class TwitterNotifier
@@ -52,6 +55,34 @@ class TwitterNotifier
             );
 
             if (! $record->wasRecentlyCreated) {
+                continue;
+            }
+
+            $author = (string) $mention['author_username'];
+
+            if (app(OptOutHandler::class)->handle($profile, 'twitter', $author, $mention['body'], $mention['author_username'], $mention['tweet_id'])) {
+                $record->update(['replied' => true]);
+
+                continue;
+            }
+
+            if (app(AutomationGuard::class)->blocked($profile, 'twitter', $author)) {
+                continue;
+            }
+
+            if (app(FlowRunner::class)->start(
+                $profile,
+                'twitter',
+                (string) $mention['author_username'],
+                $mention['body'],
+                $mention['author_username'],
+                ['keyword', 'mention'],
+                $mention['tweet_id'],
+            )) {
+                $record->update(['replied' => true]);
+
+                $replied++;
+
                 continue;
             }
 

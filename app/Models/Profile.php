@@ -76,6 +76,7 @@ use Illuminate\Support\Str;
     'opening_hours', 'timezone', 'menu_currency', 'pos_webhook_url', 'pos_webhook_secret',
     'automation_quiet_hours_enabled', 'automation_quiet_start', 'automation_quiet_end',
     'ai_fallback_enabled', 'ai_fallback_daily_cap',
+    'facebook_automations_paused', 'instagram_automations_paused', 'twitter_automations_paused', 'whatsapp_automations_paused',
 ])]
 #[Hidden(['access_password'])]
 class Profile extends Model
@@ -445,6 +446,24 @@ class Profile extends Model
     public function whatsappAutomations(): HasMany
     {
         return $this->hasMany(WhatsAppAutomation::class);
+    }
+
+    /**
+     * Determine whether automations are switched off for one channel.
+     */
+    public function automationsPaused(string $platform): bool
+    {
+        return (bool) $this->getAttribute($platform.'_automations_paused');
+    }
+
+    /**
+     * The multi-step conversation flows configured for this page.
+     *
+     * @return HasMany<AutomationFlow, $this>
+     */
+    public function automationFlows(): HasMany
+    {
+        return $this->hasMany(AutomationFlow::class)->orderBy('id');
     }
 
     /**
@@ -880,6 +899,10 @@ class Profile extends Model
             'automation_quiet_hours_enabled' => 'boolean',
             'ai_fallback_enabled' => 'boolean',
             'ai_fallback_daily_cap' => 'integer',
+            'facebook_automations_paused' => 'boolean',
+            'instagram_automations_paused' => 'boolean',
+            'twitter_automations_paused' => 'boolean',
+            'whatsapp_automations_paused' => 'boolean',
         ];
     }
 }

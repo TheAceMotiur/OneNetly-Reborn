@@ -25,7 +25,13 @@ const { t } = useI18n();
                 {{ t('Leaderboard') }}
             </Link>
 
-            <LanguageSwitcher class="mx-1" />
+            <Link
+                v-if="!$page.props.auth.user"
+                href="/pricing"
+                class="hidden rounded-md px-4 py-2 text-sm font-medium text-muted-foreground transition hover:text-foreground sm:block"
+            >
+                {{ t('Pricing') }}
+            </Link>
 
             <template v-if="$page.props.auth.user">
                 <Link
@@ -37,12 +43,6 @@ const { t } = useI18n();
                 </Link>
             </template>
             <template v-else>
-                <Link
-                    href="/pricing"
-                    class="hidden rounded-md px-4 py-2 text-sm font-medium text-muted-foreground transition hover:text-foreground sm:block"
-                >
-                    {{ t('Pricing') }}
-                </Link>
                 <Link
                     :href="login()"
                     class="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition hover:text-foreground sm:px-4"
@@ -57,6 +57,8 @@ const { t } = useI18n();
                     <ArrowRight class="size-4" />
                 </Link>
             </template>
+
+            <LanguageSwitcher class="ms-1 sm:ms-2" />
         </nav>
     </header>
 </template>

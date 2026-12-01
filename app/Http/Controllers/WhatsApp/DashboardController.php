@@ -4,6 +4,7 @@ namespace App\Http\Controllers\WhatsApp;
 
 use App\Http\Controllers\Controller;
 use App\Models\AutomationActivity;
+use App\Models\AutomationPause;
 use App\Models\WhatsAppAutomation;
 use App\Models\WhatsAppCampaign;
 use App\Models\WhatsAppContact;
@@ -117,6 +118,8 @@ class DashboardController extends Controller
                 'end' => (string) ($profile->automation_quiet_end ?: '08:00'),
                 'timezone' => $profile->timezone ?: (string) config('app.timezone'),
             ],
+            'paused' => $profile->automationsPaused('whatsapp'),
+            'pauses' => AutomationPause::activeFor($profile, 'whatsapp'),
             'automationActivity' => AutomationActivity::panelFor($profile, 'whatsapp'),
             'campaigns' => $campaigns
                 ->map(fn (WhatsAppCampaign $campaign): array => [

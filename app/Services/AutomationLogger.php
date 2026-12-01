@@ -10,7 +10,7 @@ class AutomationLogger
     /**
      * Record one automation run.
      *
-     * @param  array{trigger: string, contact?: string|null, contact_name?: string|null, rule?: string|null, detail?: string|null}  $context
+     * @param  array{trigger: string, contact?: string|null, contact_name?: string|null, rule?: string|null, detail?: string|null, flow_id?: int|null, step_index?: int|null, option_label?: string|null}  $context
      */
     public function record(Profile $profile, string $tool, string $key, string $status, array $context): void
     {
@@ -23,6 +23,9 @@ class AutomationLogger
             'contact_name' => $context['contact_name'] ?? null,
             'status' => $status,
             'detail' => blank($context['detail'] ?? null) ? null : Str::limit((string) $context['detail'], 480),
+            'flow_id' => $context['flow_id'] ?? null,
+            'step_index' => $context['step_index'] ?? null,
+            'option_label' => $context['option_label'] ?? null,
         ]);
     }
 }

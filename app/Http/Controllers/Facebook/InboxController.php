@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Facebook;
 
 use App\Http\Controllers\Controller;
+use App\Models\AutomationPause;
 use App\Services\FacebookClient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,7 +31,9 @@ class InboxController extends Controller
         );
 
         if ($message?->wasSent()) {
-            Inertia::flash('toast', ['type' => 'success', 'message' => __('Reply sent.')]);
+            AutomationPause::pause($profile, 'facebook', $data['psid']);
+
+            Inertia::flash('toast', ['type' => 'success', 'message' => __('Reply sent. Automations are paused for this conversation for 24 hours.')]);
         } else {
             Inertia::flash('toast', [
                 'type' => 'error',

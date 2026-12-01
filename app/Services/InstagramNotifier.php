@@ -6,6 +6,9 @@ use App\Models\AutomationActivity;
 use App\Models\InstagramAutomation;
 use App\Models\InstagramMessage;
 use App\Models\Profile;
+use App\Services\Automations\AutomationGuard;
+use App\Services\Automations\FlowRunner;
+use App\Services\Automations\OptOutHandler;
 use Illuminate\Support\Str;
 
 class InstagramNotifier
@@ -50,11 +53,28 @@ class InstagramNotifier
             'meta' => $event,
         ]);
 
-        if ($body !== '' && $this->keywordReply($profile, $igsid, $body)) {
-            return;
+        if ($body !== '') {
+            if (app(OptOutHandler::class)->handle($profile, 'instagram', $igsid, $body)) {
+                return;
+            }
+
+            if (app(AutomationGuard::class)->blocked($profile, 'instagram', $igsid)) {
+                return;
+            }
+
+            $flows = app(FlowRunner::class);
+
+            // A conversation already inside a flow answers first, then a matching flow starts.
+            if ($flows->advance($profile, 'instagram', $igsid, $body) || $flows->start($profile, 'instagram', $igsid, $body)) {
+                return;
+            }
+
+            if ($this->keywordReply($profile, $igsid, $body)) {
+                return;
+            }
         }
 
-        if ($isNewConversation) {
+        if ($isNewConversation && ! app(AutomationGuard::class)->blocked($profile, 'instagram', $igsid)) {
             $this->welcome($profile, $igsid);
         }
     }
@@ -99,6 +119,14 @@ class InstagramNotifier
             'external_id' => $commentId,
             'meta' => $value,
         ]);
+
+        if (app(AutomationGuard::class)->blocked($profile, 'instagram', $authorId)) {
+            return;
+        }
+
+        if (app(FlowRunner::class)->start($profile, 'instagram', $authorId, $body, $authorName, ['comment'], $commentId, true)) {
+            return;
+        }
 
         $this->sendCommentDm($profile, $commentId, $authorId, $authorName, $body);
 

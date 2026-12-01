@@ -17,6 +17,8 @@ import {
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AutomationActivityPanel from '@/components/AutomationActivityPanel.vue';
+import AutomationFlowBuilder from '@/components/AutomationFlowBuilder.vue';
+import AutomationPauseCard from '@/components/AutomationPauseCard.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -85,11 +87,32 @@ type AutomationRun = {
     created_human: string | null;
 };
 
+type Flow = {
+    id: number;
+    name: string;
+    trigger: string;
+    keywords: string | null;
+    is_active: boolean;
+    steps: { message: string; options: { label: string; next: number }[] }[];
+};
+
 const props = defineProps<{
     profile: { username: string; name: string };
     connection: Connection;
     automations: Automation[];
     keywordRules: KeywordRule[];
+    flows: Flow[];
+    flowTriggers: Record<string, string>;
+    flowStats: Record<
+        number,
+        { starts: number; completed: number; failed: number; completion_rate: number }
+    >;
+    paused: boolean;
+    pauses: {
+        contact: string;
+        paused_until: string | null;
+        reason: string | null;
+    }[];
     messages: Message[];
     activity: Activity[];
     automationActivity: AutomationRun[];
@@ -194,6 +217,18 @@ function deleteKeyword(rule: KeywordRule): void {
     router.delete(path(`/automations/keywords/${rule.id}`), {
         preserveScroll: true,
     });
+}
+
+const pausesByContact = computed(() =>
+    Object.fromEntries(props.pauses.map((pause) => [pause.contact, pause])),
+);
+
+function resumeAutomation(contact: string): void {
+    router.post(
+        path('/automations/pause/resume'),
+        { contact },
+        { preserveScroll: true },
+    );
 }
 
 const threads = computed(() => {
@@ -690,6 +725,19 @@ const setupChecks = computed(() => [
                     </CardContent>
                 </Card>
             </div>
+
+            <AutomationPauseCard
+                platform="facebook"
+                :paused="props.paused"
+                :pauses="props.pauses"
+            />
+
+            <AutomationFlowBuilder
+                platform="facebook"
+                :flows="props.flows"
+                :triggers="props.flowTriggers"
+                :stats="props.flowStats"
+            />
         </div>
 
         <div v-else-if="activeTab === 'inbox'" class="grid items-start gap-4 lg:grid-cols-[280px_1fr]">
@@ -727,6 +775,34 @@ const setupChecks = computed(() => [
                     <p class="text-sm text-muted-foreground">
                         Replies work within 24 hours of the customer's last Messenger message.
                     </p>
+
+                    <div
+                        v-if="activeThread && pausesByContact[activeThread.psid]"
+                        class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
+                    >
+                        <span>
+                            Automations are paused for this conversation.
+                            <template
+                                v-if="
+                                    pausesByContact[activeThread.psid]
+                                        ?.paused_until
+                                "
+                            >
+                                Resumes
+                                {{
+                                    pausesByContact[activeThread.psid]
+                                        ?.paused_until
+                                }}.
+                            </template>
+                        </span>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            @click="resumeAutomation(activeThread.psid)"
+                        >
+                            Resume
+                        </Button>
+                    </div>
                 </CardHeader>
                 <CardContent class="space-y-4">
                     <div class="max-h-[420px] space-y-3 overflow-y-auto rounded-lg border bg-muted/20 p-3">

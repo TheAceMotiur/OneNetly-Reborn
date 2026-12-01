@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Ai\AutomationSuggestionController;
+use App\Http\Controllers\Automations\AutomationPauseController;
 use App\Http\Controllers\WhatsApp\AutomationController;
 use App\Http\Controllers\WhatsApp\CampaignController;
 use App\Http\Controllers\WhatsApp\ContactController;
@@ -27,6 +28,8 @@ Route::middleware(['auth', 'verified', 'tool:whatsapp'])->prefix('whatsapp')->na
     Route::put('automations/quiet-hours', [AutomationController::class, 'updateQuietHours'])->name('automations.quiet-hours.update');
     Route::post('automations/test', [AutomationController::class, 'test'])->name('automations.test');
     Route::put('automations/ai-fallback', [AutomationController::class, 'updateAiFallback'])->name('automations.ai-fallback.update');
+    Route::put('automations/pause', [AutomationPauseController::class, 'update'])->name('automations.pause.update');
+    Route::post('automations/pause/resume', [AutomationPauseController::class, 'resume'])->name('automations.pause.resume');
     Route::post('automations/suggest', AutomationSuggestionController::class)
         ->middleware('throttle:6,1')
         ->name('automations.suggest');

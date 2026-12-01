@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ContactOptOut;
 use App\Models\WhatsAppCampaign;
 use App\Models\WhatsAppContact;
 
@@ -32,6 +33,10 @@ class WhatsAppCampaignSender
             ->where('opted_in', true)
             ->orderBy('id')
             ->each(function (WhatsAppContact $contact) use ($campaign, $client, $profile, &$sent, &$failed): void {
+                if (ContactOptOut::blocks($profile, 'whatsapp', $contact->phone)) {
+                    return;
+                }
+
                 $name = $contact->name ?: __('there');
 
                 if (filled($campaign->template_name)) {

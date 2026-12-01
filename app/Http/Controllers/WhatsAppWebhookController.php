@@ -7,6 +7,8 @@ use App\Models\User;
 use App\Models\WhatsAppContact;
 use App\Models\WhatsAppMessage;
 use App\Services\Ai\AutomationResponder;
+use App\Services\Automations\AutomationGuard;
+use App\Services\Automations\OptOutHandler;
 use App\Services\WhatsAppNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -133,6 +135,14 @@ class WhatsAppWebhookController extends Controller
         ]);
 
         if (is_string($body) && $body !== '') {
+            if (app(OptOutHandler::class)->handle($profile, 'whatsapp', $from, $body, is_string($name) ? $name : null)) {
+                return;
+            }
+
+            if (app(AutomationGuard::class)->blocked($profile, 'whatsapp', $from)) {
+                return;
+            }
+
             $notifier = app(WhatsAppNotifier::class);
 
             if ($notifier->keywordReply($profile, $from, $body, is_string($name) ? $name : null)) {
@@ -149,7 +159,7 @@ class WhatsAppWebhookController extends Controller
             }
         }
 
-        if ($contact->wasRecentlyCreated) {
+        if ($contact->wasRecentlyCreated && ! app(AutomationGuard::class)->blocked($profile, 'whatsapp', $from)) {
             app(WhatsAppNotifier::class)->welcome(
                 $profile,
                 $from,

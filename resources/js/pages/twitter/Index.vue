@@ -18,6 +18,8 @@ import {
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AutomationActivityPanel from '@/components/AutomationActivityPanel.vue';
+import AutomationFlowBuilder from '@/components/AutomationFlowBuilder.vue';
+import AutomationPauseCard from '@/components/AutomationPauseCard.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -83,11 +85,32 @@ type AutomationRun = {
     created_human: string | null;
 };
 
+type Flow = {
+    id: number;
+    name: string;
+    trigger: string;
+    keywords: string | null;
+    is_active: boolean;
+    steps: { message: string; options: { label: string; next: number }[] }[];
+};
+
 const props = defineProps<{
     profile: { username: string; name: string };
     connection: Connection;
     automations: Automation[];
     keywordRules: KeywordRule[];
+    flows: Flow[];
+    flowTriggers: Record<string, string>;
+    flowStats: Record<
+        number,
+        { starts: number; completed: number; failed: number; completion_rate: number }
+    >;
+    paused: boolean;
+    pauses: {
+        contact: string;
+        paused_until: string | null;
+        reason: string | null;
+    }[];
     posts: Post[];
     mentions: Mention[];
     automationActivity: AutomationRun[];
@@ -834,6 +857,19 @@ const setupChecks = computed(() => [
                     </CardContent>
                 </Card>
             </div>
+
+            <AutomationPauseCard
+                platform="twitter"
+                :paused="props.paused"
+                :pauses="props.pauses"
+            />
+
+            <AutomationFlowBuilder
+                platform="twitter"
+                :flows="props.flows"
+                :triggers="props.flowTriggers"
+                :stats="props.flowStats"
+            />
         </div>
 
         <div v-else-if="activeTab === 'mentions'" class="space-y-4">
