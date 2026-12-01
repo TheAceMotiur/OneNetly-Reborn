@@ -75,6 +75,20 @@ class AutomationResponder
             return false;
         }
 
+        $conversationCap = $agent->conversationCap();
+
+        if ($conversationCap > 0 && $this->repliesInConversation($profile, $phone) >= $conversationCap) {
+            app(AutomationLogger::class)->record($profile, 'whatsapp', 'ai_fallback', AutomationActivity::STATUS_SKIPPED, [
+                'trigger' => 'inbound_message',
+                'contact' => $phone,
+                'contact_name' => $name,
+                'rule' => 'AI reply limit',
+                'detail' => __('This conversation reached its AI reply limit, so a teammate can take over.'),
+            ]);
+
+            return false;
+        }
+
         if (! app(WhatsAppClient::class)->isConfigured($account)) {
             return false;
         }
@@ -164,6 +178,19 @@ class AutomationResponder
             ->where('feature', AiFeature::AutomationReply->value)
             ->where('status', AiUsage::STATUS_OK)
             ->where('created_at', '>=', now()->startOfDay())
+            ->count();
+    }
+
+    /**
+     * AI replies sent to this contact in the last 24 hours.
+     */
+    private function repliesInConversation(Profile $profile, string $phone): int
+    {
+        return $profile->whatsappMessages()
+            ->where('contact_phone', WhatsAppContact::normalisePhone($phone))
+            ->where('direction', 'outbound')
+            ->where('meta->ai_generated', true)
+            ->where('created_at', '>=', now()->subDay())
             ->count();
     }
 

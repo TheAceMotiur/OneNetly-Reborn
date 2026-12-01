@@ -18,10 +18,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property bool $knowledge_enabled
  * @property bool $auto_reply
  * @property string|null $handoff_keywords
+ * @property int $max_replies_per_conversation
  */
 #[Fillable([
     'profile_id', 'name', 'tone', 'persona', 'instructions',
-    'knowledge_enabled', 'auto_reply', 'handoff_keywords',
+    'knowledge_enabled', 'auto_reply', 'handoff_keywords', 'max_replies_per_conversation',
 ])]
 class WhatsAppAiAgent extends Model
 {
@@ -82,6 +83,14 @@ class WhatsAppAiAgent extends Model
     }
 
     /**
+     * How many replies one conversation may receive per day, or 0 for no cap.
+     */
+    public function conversationCap(): int
+    {
+        return max(0, (int) $this->max_replies_per_conversation);
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -91,6 +100,7 @@ class WhatsAppAiAgent extends Model
         return [
             'knowledge_enabled' => 'boolean',
             'auto_reply' => 'boolean',
+            'max_replies_per_conversation' => 'integer',
         ];
     }
 }

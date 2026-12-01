@@ -125,3 +125,41 @@ test('a handoff keyword stops the agent from replying', function () {
     expect($answered)->toBeFalse();
     Http::assertNothingSent();
 });
+
+test('a conversation reply cap hands the thread to a teammate', function () {
+    Http::fake();
+
+    $profile = whatsappAgentProfile();
+
+    WhatsAppAiAgent::factory()->create([
+        'profile_id' => $profile->id,
+        'auto_reply' => true,
+        'max_replies_per_conversation' => 1,
+    ]);
+
+    $profile->whatsappMessages()->create([
+        'contact_phone' => '15551234567',
+        'channel' => 'whatsapp',
+        'contact_handle' => '15551234567',
+        'direction' => 'outbound',
+        'message_type' => 'text',
+        'body' => 'Earlier AI reply',
+        'status' => 'sent',
+        'meta' => ['ai_generated' => true],
+    ]);
+
+    $this->mock(AiAssistant::class, function ($mock): void {
+        $mock->shouldReceive('enabled')->andReturn(true);
+        $mock->shouldNotReceive('generate');
+    });
+
+    $answered = app(AutomationResponder::class)->respond(
+        $profile,
+        '15551234567',
+        'And what does the menu cost?',
+        'Ada',
+    );
+
+    expect($answered)->toBeFalse();
+    Http::assertNothingSent();
+});

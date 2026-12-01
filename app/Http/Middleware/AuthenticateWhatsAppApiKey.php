@@ -10,9 +10,9 @@ use Symfony\Component\HttpFoundation\Response;
 class AuthenticateWhatsAppApiKey
 {
     /**
-     * Resolve the workspace from the bearer token and continue the request.
+     * Resolve the workspace from the bearer token, then check the route's scope.
      */
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, ?string $scope = null): Response
     {
         $token = (string) $request->bearerToken();
 
@@ -26,6 +26,12 @@ class AuthenticateWhatsAppApiKey
 
         if (! $profile->user?->hasToolAccess('whatsapp')) {
             return response()->json(['message' => 'This workspace does not have WhatsApp access.'], 403);
+        }
+
+        if ($scope !== null && $scope !== '' && ! $key->hasScope($scope)) {
+            return response()->json([
+                'message' => 'This API key is missing the '.$scope.' scope.',
+            ], 403);
         }
 
         $key->update(['last_used_at' => now()]);

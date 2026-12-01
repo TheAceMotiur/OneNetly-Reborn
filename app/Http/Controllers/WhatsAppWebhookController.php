@@ -158,6 +158,15 @@ class WhatsAppWebhookController extends Controller
                 return;
             }
 
+            if ($contact->wasRecentlyCreated && app(WhatsAppFlowRunner::class)->enrollForNewContact(
+                $profile,
+                $from,
+                is_string($name) ? $name : null,
+                $body,
+            )) {
+                return;
+            }
+
             $notifier = app(WhatsAppNotifier::class);
 
             if ($notifier->keywordReply($profile, $from, $body, is_string($name) ? $name : null)) {

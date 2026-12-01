@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\WhatsAppApiKey;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class ApiKeyController extends Controller
@@ -19,9 +20,11 @@ class ApiKeyController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:60'],
+            'scopes' => ['sometimes', 'array', 'min:1'],
+            'scopes.*' => [Rule::in(WhatsAppApiKey::SCOPES)],
         ]);
 
-        $issued = WhatsAppApiKey::issue($profile, $data['name']);
+        $issued = WhatsAppApiKey::issue($profile, $data['name'], $data['scopes'] ?? null);
 
         Inertia::flash('toast', [
             'type' => 'success',

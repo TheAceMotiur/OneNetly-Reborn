@@ -26,6 +26,7 @@ class AiAgentController extends Controller
             'knowledge_enabled' => ['sometimes', 'boolean'],
             'auto_reply' => ['sometimes', 'boolean'],
             'handoff_keywords' => ['nullable', 'string', 'max:200'],
+            'max_replies_per_conversation' => ['sometimes', 'integer', 'min:0', 'max:100'],
         ]);
 
         WhatsAppAiAgent::for($profile)->update($data);

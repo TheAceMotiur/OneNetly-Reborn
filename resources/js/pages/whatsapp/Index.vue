@@ -22,6 +22,7 @@ import { computed, reactive, ref } from 'vue';
 import AiAssist from '@/components/AiAssist.vue';
 import CampaignVariants from '@/components/whatsapp/CampaignVariants.vue';
 import EmbeddedSignup from '@/components/whatsapp/EmbeddedSignup.vue';
+import FlowBuilder from '@/components/whatsapp/FlowBuilder.vue';
 import SendingBudget from '@/components/whatsapp/SendingBudget.vue';
 import AutomationActivityPanel from '@/components/AutomationActivityPanel.vue';
 import AutomationPauseCard from '@/components/AutomationPauseCard.vue';
@@ -135,15 +136,21 @@ type MessageTemplate = {
 };
 
 type FlowStep = {
-    type: 'message' | 'delay' | 'tag';
+    id: string;
+    type: 'message' | 'delay' | 'tag' | 'condition';
     body?: string;
     minutes?: number;
     name?: string;
+    field?: 'message' | 'tag';
+    value?: string;
+    when_matched?: string;
+    when_not?: string;
 };
 
 type Flow = {
     id: number;
     name: string;
+    trigger_type: string;
     trigger_keyword: string;
     description: string | null;
     steps: FlowStep[];
@@ -241,7 +248,13 @@ const props = defineProps<{
     templates: MessageTemplate[];
     flows: Flow[];
     deals: Deal[];
-    apiKeys: { id: number; name: string; last_used_at: string | null; created_at: string | null }[];
+    apiKeys: {
+        id: number;
+        name: string;
+        scopes: string[];
+        last_used_at: string | null;
+        created_at: string | null;
+    }[];
     apiEndpoint: string;
     dealStages: string[];
     budget: { limit: number; remaining: number };
@@ -259,6 +272,7 @@ const props = defineProps<{
         knowledge_enabled: boolean;
         auto_reply: boolean;
         handoff_keywords: string | null;
+        max_replies_per_conversation: number;
         tones: string[];
     };
     quietHours: {
@@ -341,35 +355,73 @@ function deleteTemplate(template: MessageTemplate): void {
     router.delete(path(`/templates/${template.id}`), { preserveScroll: true });
 }
 
+function newFlowStep(): FlowStep {
+    return {
+        id: `n${Math.random().toString(36).slice(2, 8)}`,
+        type: 'message',
+        body: '',
+    };
+}
+
 const flowForm = useForm({
     name: '',
+    trigger_type: 'keyword' as 'keyword' | 'new_contact',
     trigger_keyword: '',
     description: '',
-    steps: [{ type: 'message', body: '' }] as FlowStep[],
+    steps: [newFlowStep()] as FlowStep[],
 });
 
-function addFlowStep(type: FlowStep['type']): void {
-    flowForm.steps.push(
-        type === 'delay'
-            ? { type, minutes: 60 }
-            : type === 'tag'
-              ? { type, name: '' }
-              : { type, body: '' },
-    );
+const editingFlowId = ref<number | null>(null);
+
+function editFlow(flow: Flow): void {
+    editingFlowId.value = flow.id;
+    flowForm.name = flow.name;
+    flowForm.trigger_type =
+        flow.trigger_type === 'new_contact' ? 'new_contact' : 'keyword';
+    flowForm.trigger_keyword = flow.trigger_keyword;
+    flowForm.description = flow.description ?? '';
+    flowForm.steps = flow.steps.map((step, index) => ({
+        ...step,
+        id: step.id ?? `n${index}${Math.random().toString(36).slice(2, 6)}`,
+    }));
 }
 
-function removeFlowStep(index: number): void {
-    flowForm.steps.splice(index, 1);
+function cancelFlowEdit(): void {
+    editingFlowId.value = null;
+    flowForm.reset();
+    flowForm.steps = [newFlowStep()];
 }
 
-function createFlow(): void {
+function saveFlow(): void {
+    flowForm.clearErrors();
+
+    if (editingFlowId.value !== null) {
+        flowForm.patch(path(`/flows/${editingFlowId.value}`), {
+            preserveScroll: true,
+            onSuccess: () => cancelFlowEdit(),
+        });
+
+        return;
+    }
+
     flowForm.post(path('/flows'), {
         preserveScroll: true,
-        onSuccess: () => {
-            flowForm.reset();
-            flowForm.steps = [{ type: 'message', body: '' }];
-        },
+        onSuccess: () => cancelFlowEdit(),
     });
+}
+
+function flowTargetLabel(flow: Flow, target: string | undefined): string {
+    if (!target) {
+        return 'the next step';
+    }
+
+    if (target === 'end') {
+        return 'the end';
+    }
+
+    const index = flow.steps.findIndex((step) => step.id === target);
+
+    return index === -1 ? 'a removed step' : `step ${index + 1}`;
 }
 
 function toggleFlow(flow: Flow): void {
@@ -453,7 +505,18 @@ function toggleDealTask(deal: Deal, task: DealTask): void {
     );
 }
 
-const apiKeyForm = useForm({ name: '' });
+const apiScopes = [
+    { value: 'contacts.read', label: 'Read contacts' },
+    { value: 'messages.send', label: 'Send messages' },
+    { value: 'campaigns.read', label: 'List campaigns' },
+    { value: 'campaigns.write', label: 'Create campaigns' },
+    { value: 'deals.read', label: 'Read deals' },
+];
+
+const apiKeyForm = useForm({
+    name: '',
+    scopes: apiScopes.map((scope) => scope.value) as string[],
+});
 
 function createApiKey(): void {
     apiKeyForm.post(path('/api-keys'), {
@@ -682,6 +745,7 @@ const aiAgentForm = useForm({
     knowledge_enabled: Boolean(props.aiAgent.knowledge_enabled),
     auto_reply: Boolean(props.aiAgent.auto_reply),
     handoff_keywords: props.aiAgent.handoff_keywords ?? '',
+    max_replies_per_conversation: props.aiAgent.max_replies_per_conversation,
 });
 
 function saveAiAgent(): void {
@@ -2357,6 +2421,30 @@ const contactImport = reactive({ busy: false });
                             </div>
 
                             <div class="grid gap-2">
+                                <Label for="ai-agent-conversation-cap">
+                                    AI replies per conversation
+                                </Label>
+                                <Input
+                                    id="ai-agent-conversation-cap"
+                                    v-model.number="aiAgentForm.max_replies_per_conversation"
+                                    type="number"
+                                    min="0"
+                                    max="100"
+                                />
+                                <p class="text-xs text-muted-foreground">
+                                    Per day, per contact. After this many replies
+                                    the agent stays silent so a teammate can take
+                                    over. Use 0 for no limit.
+                                </p>
+                                <InputError
+                                    :message="
+                                        aiAgentForm.errors
+                                            .max_replies_per_conversation
+                                    "
+                                />
+                            </div>
+
+                            <div class="grid gap-2">
                                 <label class="flex items-center gap-2 text-sm">
                                     <input
                                         v-model="aiAgentForm.auto_reply"
@@ -3170,59 +3258,65 @@ const contactImport = reactive({ busy: false });
         <div v-else-if="activeTab === 'flows'" class="grid items-start gap-4 lg:grid-cols-[380px_1fr]">
             <Card>
                 <CardHeader>
-                    <CardTitle class="text-base">New flow</CardTitle>
+                    <CardTitle class="text-base">
+                        {{ editingFlowId === null ? 'New flow' : 'Edit flow' }}
+                    </CardTitle>
                     <p class="text-sm text-muted-foreground">
-                        A flow starts when an inbound message matches its keywords, then runs each step in order.
+                        A flow starts on a keyword or on a contact's first
+                        message, then runs its steps in order. A condition step
+                        can send a contact down a different branch.
                     </p>
                 </CardHeader>
                 <CardContent>
-                    <form class="space-y-4" @submit.prevent="createFlow">
+                    <form class="space-y-4" @submit.prevent="saveFlow">
                         <div class="grid gap-2">
                             <Label for="flow-name">Flow name</Label>
                             <Input id="flow-name" v-model="flowForm.name" maxlength="80" required placeholder="Booking follow-up" />
                             <InputError :message="flowForm.errors.name" />
                         </div>
                         <div class="grid gap-2">
+                            <Label for="flow-trigger-type">Start this flow</Label>
+                            <select
+                                id="flow-trigger-type"
+                                v-model="flowForm.trigger_type"
+                                class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                            >
+                                <option value="keyword">When a message matches keywords</option>
+                                <option value="new_contact">On a contact's first message</option>
+                            </select>
+                            <InputError :message="flowForm.errors.trigger_type" />
+                        </div>
+                        <div v-if="flowForm.trigger_type === 'keyword'" class="grid gap-2">
                             <Label for="flow-trigger">Trigger keywords</Label>
                             <Input id="flow-trigger" v-model="flowForm.trigger_keyword" maxlength="120" required placeholder="book, reserve, table" />
                             <InputError :message="flowForm.errors.trigger_keyword" />
                         </div>
+                        <div class="grid gap-2">
+                            <Label for="flow-description">Note for your team (optional)</Label>
+                            <Input id="flow-description" v-model="flowForm.description" maxlength="500" placeholder="What this flow is for" />
+                            <InputError :message="flowForm.errors.description" />
+                        </div>
 
                         <div class="space-y-3">
-                            <div v-for="(step, index) in flowForm.steps" :key="index" class="space-y-2 rounded-lg border p-3">
-                                <div class="flex items-center justify-between gap-2">
-                                    <select v-model="step.type" class="h-8 rounded-md border border-input bg-transparent px-2 text-xs">
-                                        <option value="message">Send message</option>
-                                        <option value="delay">Wait</option>
-                                        <option value="tag">Tag contact</option>
-                                    </select>
-                                    <Button type="button" size="sm" variant="ghost" :disabled="flowForm.steps.length === 1" @click="removeFlowStep(index)">
-                                        <Trash2 class="size-4" />
-                                    </Button>
-                                </div>
-                                <textarea
-                                    v-if="step.type === 'message'"
-                                    v-model="step.body"
-                                    rows="2"
-                                    maxlength="1000"
-                                    class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
-                                    placeholder="Hi {name}, thanks for reaching out."
-                                />
-                                <Input v-else-if="step.type === 'delay'" v-model.number="step.minutes" type="number" min="1" max="10080" placeholder="Minutes to wait" />
-                                <Input v-else v-model="step.name" maxlength="40" placeholder="Tag name" />
-                            </div>
-                            <div class="flex flex-wrap gap-2">
-                                <Button type="button" size="sm" variant="outline" @click="addFlowStep('message')">Message</Button>
-                                <Button type="button" size="sm" variant="outline" @click="addFlowStep('delay')">Wait</Button>
-                                <Button type="button" size="sm" variant="outline" @click="addFlowStep('tag')">Tag</Button>
-                            </div>
+                            <Label>Steps</Label>
+                            <FlowBuilder v-model:steps="flowForm.steps" />
                             <InputError :message="flowForm.errors.steps" />
                         </div>
 
-                        <Button type="submit" :disabled="flowForm.processing">
-                            <Plus class="size-4" />
-                            {{ flowForm.processing ? 'Saving…' : 'Create flow' }}
-                        </Button>
+                        <div class="flex flex-wrap gap-2">
+                            <Button type="submit" :disabled="flowForm.processing">
+                                <Plus class="size-4" />
+                                {{ flowForm.processing ? 'Saving…' : editingFlowId === null ? 'Create flow' : 'Save flow' }}
+                            </Button>
+                            <Button
+                                v-if="editingFlowId !== null"
+                                type="button"
+                                variant="outline"
+                                @click="cancelFlowEdit"
+                            >
+                                Cancel edit
+                            </Button>
+                        </div>
                     </form>
                 </CardContent>
             </Card>
@@ -3242,17 +3336,26 @@ const contactImport = reactive({ busy: false });
                         <div class="flex flex-wrap items-start justify-between gap-2">
                             <div>
                                 <p class="text-sm font-medium">{{ flow.name }}</p>
-                                <p class="text-xs text-muted-foreground">Starts on: {{ flow.trigger_keyword }}</p>
+                                <p class="text-xs text-muted-foreground">
+                                    {{
+                                        flow.trigger_type === 'new_contact'
+                                            ? 'Starts on a contact\'s first message'
+                                            : `Starts on: ${flow.trigger_keyword}`
+                                    }}
+                                </p>
                             </div>
                             <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="flow.is_active ? 'bg-emerald-500/10 text-emerald-600' : 'bg-muted text-muted-foreground'">
                                 {{ flow.is_active ? 'Active' : 'Paused' }}
                             </span>
                         </div>
                         <ol class="space-y-1 text-sm text-muted-foreground">
-                            <li v-for="(step, index) in flow.steps" :key="index">
+                            <li v-for="(step, index) in flow.steps" :key="step.id ?? index">
                                 {{ index + 1 }}.
                                 <template v-if="step.type === 'message'">{{ step.body }}</template>
                                 <template v-else-if="step.type === 'delay'">Wait {{ step.minutes }} minute(s)</template>
+                                <template v-else-if="step.type === 'condition'">
+                                    If {{ step.field === 'tag' ? 'the contact has tag' : 'the message contains' }} "{{ step.value }}", go to {{ flowTargetLabel(flow, step.when_matched) }}; otherwise {{ flowTargetLabel(flow, step.when_not) }}
+                                </template>
                                 <template v-else>Tag contact "{{ step.name }}"</template>
                             </li>
                         </ol>
@@ -3262,6 +3365,9 @@ const contactImport = reactive({ busy: false });
                             <span>{{ flow.sessions.failed ?? 0 }} failed</span>
                         </div>
                         <div class="flex flex-wrap gap-2">
+                            <Button size="sm" variant="outline" @click="editFlow(flow)">
+                                Edit
+                            </Button>
                             <Button size="sm" variant="outline" @click="toggleFlow(flow)">
                                 {{ flow.is_active ? 'Pause' : 'Activate' }}
                             </Button>
@@ -3468,6 +3574,25 @@ const contactImport = reactive({ busy: false });
                             <Input id="api-key-name" v-model="apiKeyForm.name" maxlength="60" required placeholder="Website integration" />
                             <InputError :message="apiKeyForm.errors.name" />
                         </div>
+                        <div class="grid w-full gap-2">
+                            <Label>What this key may do</Label>
+                            <div class="flex flex-wrap gap-3">
+                                <label
+                                    v-for="scope in apiScopes"
+                                    :key="scope.value"
+                                    class="flex items-center gap-2 text-sm"
+                                >
+                                    <input
+                                        v-model="apiKeyForm.scopes"
+                                        type="checkbox"
+                                        class="size-4 rounded border-input"
+                                        :value="scope.value"
+                                    />
+                                    {{ scope.label }}
+                                </label>
+                            </div>
+                            <InputError :message="apiKeyForm.errors.scopes" />
+                        </div>
                         <Button type="submit" :disabled="apiKeyForm.processing">
                             <Plus class="size-4" />
                             Create key
@@ -3483,6 +3608,9 @@ const contactImport = reactive({ busy: false });
                             <p class="text-xs text-muted-foreground">
                                 Created {{ key.created_at }}
                                 <span v-if="key.last_used_at"> · last used {{ key.last_used_at }}</span>
+                            </p>
+                            <p class="text-xs text-muted-foreground">
+                                {{ key.scopes.join(', ') }}
                             </p>
                         </div>
                         <Button size="sm" variant="outline" @click="revokeApiKey(key.id)">

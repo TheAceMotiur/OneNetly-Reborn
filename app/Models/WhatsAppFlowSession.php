@@ -14,14 +14,15 @@ use Illuminate\Support\Carbon;
  * @property int $profile_id
  * @property string $contact_phone
  * @property int $current_step
+ * @property string|null $current_node
  * @property string $status
  * @property array<string, mixed>|null $context
  * @property string|null $last_error
  * @property Carbon|null $next_run_at
  */
 #[Fillable([
-    'whatsapp_flow_id', 'profile_id', 'contact_phone', 'current_step', 'status',
-    'context', 'last_error', 'next_run_at',
+    'whatsapp_flow_id', 'profile_id', 'contact_phone', 'current_step', 'current_node',
+    'status', 'context', 'last_error', 'next_run_at',
 ])]
 class WhatsAppFlowSession extends Model
 {

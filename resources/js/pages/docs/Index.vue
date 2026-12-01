@@ -2430,14 +2430,16 @@ app.post(
                         </h2>
                         <p class="mt-3 text-sm text-muted-foreground">
                             Flows send several messages in order. There are two
-                            builders: WhatsApp flows driven by keyword trigger,
-                            and social flows with branching options.
+                            builders: the WhatsApp flow builder, where a
+                            condition step branches the flow, and social flows
+                            with branching options.
                         </p>
 
                         <h3 class="mt-6 text-lg font-semibold">WhatsApp flows</h3>
                         <p class="mt-2 text-sm text-muted-foreground">
-                            A WhatsApp flow starts when an inbound message matches
-                            its trigger keyword, then runs up to 20 steps:
+                            A WhatsApp flow starts either when an inbound message
+                            matches its trigger keywords, or on a contact's very
+                            first message. It then runs up to 20 steps:
                         </p>
                         <ul class="mt-3 space-y-2 text-sm text-muted-foreground">
                             <li>
@@ -2464,12 +2466,34 @@ app.post(
                                 — adds a tag to the contact's conversation, so
                                 you can filter the inbox afterwards.
                             </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >Condition</span
+                                >
+                                — checks whether the message that started the
+                                flow contains a phrase, or whether the
+                                conversation already carries a tag. Pick a step
+                                for the matched outcome and another for the
+                                otherwise outcome, or end the flow on either.
+                            </li>
                         </ul>
+                        <p class="mt-3 text-sm text-muted-foreground">
+                            Steps keep a stable id, so reordering or editing a
+                            branch never sends a contact to the wrong step. A
+                            branch can only point at a step in the same flow,
+                            and a saved flow that would loop is stopped after a
+                            few hops and marked failed instead of running
+                            forever. The
+                            <strong>Edit</strong> button on a saved flow reopens
+                            it in the builder.
+                        </p>
                         <p class="mt-3 text-sm text-muted-foreground">
                             A contact can be inside a flow only once at a time;
                             starting it again while it is active is ignored. A
                             failed send stops the flow and stores the error
-                            instead of skipping ahead.
+                            instead of skipping ahead. A new-contact flow sends
+                            the greeting, so the built-in welcome automation is
+                            skipped for that contact.
                         </p>
 
                         <h3 class="mt-6 text-lg font-semibold">
@@ -2665,6 +2689,12 @@ app.post(
                                             Name, tone, persona and instructions
                                             are per page; handoff keywords pass
                                             the conversation back to a person.
+                                            <strong
+                                                >AI replies per conversation</strong
+                                            >
+                                            caps one thread (0 = no limit), so a
+                                            loop cannot talk to a single customer
+                                            all day.
                                         </td>
                                     </tr>
                                     <tr>
@@ -2690,7 +2720,10 @@ app.post(
                             claims-to-avoid settings, and never sends a message
                             to an opted-out contact. Per-customer daily limits on
                             AI drafts apply as well; the request counter is in
-                            <strong>Settings → Usage</strong>.
+                            <strong>Settings → Usage</strong>. The
+                            per-conversation cap counts the AI replies sent to
+                            that contact in the last 24 hours, so it frees the
+                            thread again the next day.
                         </p>
                     </section>
 

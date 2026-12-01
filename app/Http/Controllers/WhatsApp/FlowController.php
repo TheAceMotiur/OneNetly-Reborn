@@ -7,33 +7,32 @@ use App\Models\WhatsAppFlow;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class FlowController extends Controller
 {
     /**
-     * Save a new flow with its ordered steps.
+     * Save a new flow with its ordered, branching steps.
      */
     public function store(Request $request): RedirectResponse
     {
         $profile = $this->automationAccount($request)->workspaceProfile();
 
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:80'],
-            'trigger_keyword' => ['required', 'string', 'max:120'],
-            'description' => ['nullable', 'string', 'max:500'],
-            'steps' => ['required', 'array', 'min:1', 'max:20'],
-            'steps.*.type' => ['required', Rule::in(['message', 'delay', 'tag'])],
-            'steps.*.body' => ['required_if:steps.*.type,message', 'nullable', 'string', 'max:1000'],
-            'steps.*.minutes' => ['required_if:steps.*.type,delay', 'nullable', 'integer', 'min:1', 'max:10080'],
-            'steps.*.name' => ['required_if:steps.*.type,tag', 'nullable', 'string', 'max:40'],
-        ]);
+        $request->merge(['trigger_type' => $request->input('trigger_type', WhatsAppFlow::TRIGGER_KEYWORD)]);
+
+        $data = $request->validate($this->rules(creating: true));
+
+        $steps = $this->normaliseSteps($data['steps']);
+
+        $this->assertTargetsExist($steps);
 
         $profile->whatsappFlows()->create([
             'name' => $data['name'],
-            'trigger_keyword' => $data['trigger_keyword'],
+            'trigger_type' => (string) $data['trigger_type'],
+            'trigger_keyword' => (string) ($data['trigger_keyword'] ?? ''),
             'description' => $data['description'] ?? null,
-            'steps' => $this->normaliseSteps($data['steps']),
+            'steps' => $steps,
             'is_active' => true,
         ]);
 
@@ -43,7 +42,7 @@ class FlowController extends Controller
     }
 
     /**
-     * Update a flow.
+     * Update a flow, its trigger and its steps.
      */
     public function update(Request $request, WhatsAppFlow $flow): RedirectResponse
     {
@@ -51,19 +50,14 @@ class FlowController extends Controller
 
         abort_unless($flow->profile_id === $profile->id, 404);
 
-        $data = $request->validate([
-            'name' => ['sometimes', 'required', 'string', 'max:80'],
-            'trigger_keyword' => ['sometimes', 'required', 'string', 'max:120'],
-            'is_active' => ['sometimes', 'boolean'],
-            'steps' => ['sometimes', 'array', 'min:1', 'max:20'],
-            'steps.*.type' => ['required', Rule::in(['message', 'delay', 'tag'])],
-            'steps.*.body' => ['required_if:steps.*.type,message', 'nullable', 'string', 'max:1000'],
-            'steps.*.minutes' => ['required_if:steps.*.type,delay', 'nullable', 'integer', 'min:1', 'max:10080'],
-            'steps.*.name' => ['required_if:steps.*.type,tag', 'nullable', 'string', 'max:40'],
-        ]);
+        $data = $request->validate($this->rules(creating: false));
 
         if (isset($data['steps'])) {
-            $data['steps'] = $this->normaliseSteps($data['steps']);
+            $steps = $this->normaliseSteps($data['steps']);
+
+            $this->assertTargetsExist($steps);
+
+            $data['steps'] = $steps;
         }
 
         $flow->update($data);
@@ -90,20 +84,124 @@ class FlowController extends Controller
     }
 
     /**
-     * Keep only the fields the runner uses.
+     * The validation rules shared by creating and editing a flow.
+     *
+     * @return array<string, mixed>
+     */
+    private function rules(bool $creating): array
+    {
+        return [
+            'name' => $creating ? ['required', 'string', 'max:80'] : ['sometimes', 'required', 'string', 'max:80'],
+            'trigger_type' => ['sometimes', Rule::in(WhatsAppFlow::TRIGGERS)],
+            'trigger_keyword' => ['required_if:trigger_type,keyword', 'nullable', 'string', 'max:120'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'is_active' => ['sometimes', 'boolean'],
+            'steps' => [$creating ? 'required' : 'sometimes', 'array', 'min:1', 'max:20'],
+            'steps.*.id' => ['nullable', 'string', 'max:20', 'regex:/^[A-Za-z0-9_-]+$/'],
+            'steps.*.type' => ['required', Rule::in(WhatsAppFlow::STEP_TYPES)],
+            'steps.*.body' => ['required_if:steps.*.type,message', 'nullable', 'string', 'max:1000'],
+            'steps.*.minutes' => ['required_if:steps.*.type,delay', 'nullable', 'integer', 'min:1', 'max:10080'],
+            'steps.*.name' => ['required_if:steps.*.type,tag', 'nullable', 'string', 'max:40'],
+            'steps.*.field' => ['required_if:steps.*.type,condition', Rule::in(WhatsAppFlow::CONDITIONS)],
+            'steps.*.value' => ['required_if:steps.*.type,condition', 'nullable', 'string', 'max:80'],
+            'steps.*.when_matched' => ['nullable', 'string', 'max:20'],
+            'steps.*.when_not' => ['nullable', 'string', 'max:20'],
+        ];
+    }
+
+    /**
+     * Keep only the fields the runner uses, giving every step a stable id.
      *
      * @param  array<int, array<string, mixed>>  $steps
      * @return array<int, array<string, mixed>>
      */
     private function normaliseSteps(array $steps): array
     {
-        return array_values(array_map(function (array $step): array {
-            return match ($step['type']) {
-                WhatsAppFlow::STEP_MESSAGE => ['type' => WhatsAppFlow::STEP_MESSAGE, 'body' => (string) ($step['body'] ?? '')],
-                WhatsAppFlow::STEP_DELAY => ['type' => WhatsAppFlow::STEP_DELAY, 'minutes' => (int) ($step['minutes'] ?? 1)],
-                WhatsAppFlow::STEP_TAG => ['type' => WhatsAppFlow::STEP_TAG, 'name' => (string) ($step['name'] ?? '')],
-                default => ['type' => WhatsAppFlow::STEP_MESSAGE, 'body' => ''],
+        $used = [];
+        $normalised = [];
+
+        foreach (array_values($steps) as $index => $step) {
+            $id = $this->uniqueId(WhatsAppFlow::nodeId($step, $index), $used);
+            $used[] = $id;
+
+            $normalised[] = match ($step['type']) {
+                WhatsAppFlow::STEP_MESSAGE => [
+                    'id' => $id,
+                    'type' => WhatsAppFlow::STEP_MESSAGE,
+                    'body' => (string) ($step['body'] ?? ''),
+                ],
+                WhatsAppFlow::STEP_DELAY => [
+                    'id' => $id,
+                    'type' => WhatsAppFlow::STEP_DELAY,
+                    'minutes' => (int) ($step['minutes'] ?? 1),
+                ],
+                WhatsAppFlow::STEP_TAG => [
+                    'id' => $id,
+                    'type' => WhatsAppFlow::STEP_TAG,
+                    'name' => (string) ($step['name'] ?? ''),
+                ],
+                WhatsAppFlow::STEP_CONDITION => [
+                    'id' => $id,
+                    'type' => WhatsAppFlow::STEP_CONDITION,
+                    'field' => (string) ($step['field'] ?? WhatsAppFlow::CONDITION_MESSAGE),
+                    'value' => (string) ($step['value'] ?? ''),
+                    'when_matched' => (string) ($step['when_matched'] ?? ''),
+                    'when_not' => (string) ($step['when_not'] ?? ''),
+                ],
+                default => [
+                    'id' => $id,
+                    'type' => WhatsAppFlow::STEP_MESSAGE,
+                    'body' => '',
+                ],
             };
-        }, $steps));
+        }
+
+        return $normalised;
+    }
+
+    /**
+     * Keep step ids unique without discarding the ones the builder sent.
+     *
+     * @param  list<string>  $used
+     */
+    private function uniqueId(string $id, array $used): string
+    {
+        $candidate = $id;
+        $suffix = 2;
+
+        while (in_array($candidate, $used, true)) {
+            $candidate = $id.'_'.$suffix;
+            $suffix++;
+        }
+
+        return $candidate;
+    }
+
+    /**
+     * Refuse branch targets that do not point at a step in this flow.
+     *
+     * @param  array<int, array<string, mixed>>  $steps
+     */
+    private function assertTargetsExist(array $steps): void
+    {
+        $ids = array_map(fn (array $step): string => (string) $step['id'], $steps);
+
+        foreach ($steps as $step) {
+            if ($step['type'] !== WhatsAppFlow::STEP_CONDITION) {
+                continue;
+            }
+
+            foreach (['when_matched', 'when_not'] as $key) {
+                $target = (string) ($step[$key] ?? '');
+
+                if ($target === '' || $target === WhatsAppFlow::END || in_array($target, $ids, true)) {
+                    continue;
+                }
+
+                throw ValidationException::withMessages([
+                    'steps' => __('A branch points at a step that no longer exists. Pick the target again.'),
+                ]);
+            }
+        }
     }
 }

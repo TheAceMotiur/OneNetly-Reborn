@@ -24,6 +24,7 @@ use App\Http\Controllers\WhatsApp\TemplateController;
 use App\Http\Controllers\WhatsApp\TemplateSyncController;
 use App\Http\Controllers\WhatsApp\TrackedLinkController;
 use App\Http\Controllers\WhatsAppWebhookController;
+use App\Models\WhatsAppApiKey;
 use Illuminate\Support\Facades\Route;
 
 Route::get('w/{link}', TrackedLinkController::class)->name('whatsapp.track');
@@ -105,10 +106,20 @@ Route::middleware(['auth', 'verified', 'tool:whatsapp'])->prefix('whatsapp')->na
     Route::delete('api-keys/{apiKey}', [ApiKeyController::class, 'destroy'])->name('api-keys.destroy');
 });
 
-Route::middleware(['throttle:60,1', 'whatsapp.api'])->prefix('api/whatsapp')->name('api.whatsapp.')->group(function (): void {
-    Route::get('contacts', [WhatsAppApiController::class, 'contacts'])->name('contacts');
-    Route::post('messages', [WhatsAppApiController::class, 'sendMessage'])->name('messages.send');
-    Route::get('campaigns', [WhatsAppApiController::class, 'campaigns'])->name('campaigns');
-    Route::post('campaigns', [WhatsAppApiController::class, 'createCampaign'])->name('campaigns.store');
-    Route::get('deals', [WhatsAppApiController::class, 'deals'])->name('deals');
+Route::middleware(['throttle:60,1'])->prefix('api/whatsapp')->name('api.whatsapp.')->group(function (): void {
+    Route::get('contacts', [WhatsAppApiController::class, 'contacts'])
+        ->middleware('whatsapp.api:'.WhatsAppApiKey::SCOPE_CONTACTS_READ)
+        ->name('contacts');
+    Route::post('messages', [WhatsAppApiController::class, 'sendMessage'])
+        ->middleware('whatsapp.api:'.WhatsAppApiKey::SCOPE_MESSAGES_SEND)
+        ->name('messages.send');
+    Route::get('campaigns', [WhatsAppApiController::class, 'campaigns'])
+        ->middleware('whatsapp.api:'.WhatsAppApiKey::SCOPE_CAMPAIGNS_READ)
+        ->name('campaigns');
+    Route::post('campaigns', [WhatsAppApiController::class, 'createCampaign'])
+        ->middleware('whatsapp.api:'.WhatsAppApiKey::SCOPE_CAMPAIGNS_WRITE)
+        ->name('campaigns.store');
+    Route::get('deals', [WhatsAppApiController::class, 'deals'])
+        ->middleware('whatsapp.api:'.WhatsAppApiKey::SCOPE_DEALS_READ)
+        ->name('deals');
 });

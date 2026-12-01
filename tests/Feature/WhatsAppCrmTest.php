@@ -268,3 +268,23 @@ test('the public api lists workspace contacts and deals', function () {
         ->assertOk()
         ->assertJsonFragment(['title' => 'Big booking']);
 });
+
+test('an api key only reaches the endpoints its scopes allow', function () {
+    Http::fake([
+        'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.scoped']]]),
+    ]);
+
+    $profile = whatsappCrmProfile();
+    $issued = WhatsAppApiKey::issue($profile, 'Reporting', [WhatsAppApiKey::SCOPE_CONTACTS_READ]);
+
+    $headers = ['Authorization' => 'Bearer '.$issued['token']];
+
+    $this->getJson('/api/whatsapp/contacts', $headers)->assertOk();
+
+    $this->postJson('/api/whatsapp/messages', [
+        'phone' => '15551234567',
+        'body' => 'Your table is ready.',
+    ], $headers)->assertForbidden();
+
+    $this->getJson('/api/whatsapp/deals', $headers)->assertForbidden();
+});

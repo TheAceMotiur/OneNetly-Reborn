@@ -164,6 +164,7 @@ class DashboardController extends Controller
                 'knowledge_enabled' => $aiAgent->knowledge_enabled,
                 'auto_reply' => $aiAgent->auto_reply,
                 'handoff_keywords' => $aiAgent->handoff_keywords,
+                'max_replies_per_conversation' => $aiAgent->conversationCap(),
                 'tones' => WhatsAppAiAgent::TONES,
             ],
             'quietHours' => [
@@ -283,6 +284,7 @@ class DashboardController extends Controller
                 ->map(fn (WhatsAppFlow $flow): array => [
                     'id' => $flow->id,
                     'name' => $flow->name,
+                    'trigger_type' => $flow->trigger_type,
                     'trigger_keyword' => $flow->trigger_keyword,
                     'description' => $flow->description,
                     'steps' => $flow->steps,
@@ -323,6 +325,7 @@ class DashboardController extends Controller
                 ->map(fn (WhatsAppApiKey $key): array => [
                     'id' => $key->id,
                     'name' => $key->name,
+                    'scopes' => $key->scopes ?? WhatsAppApiKey::SCOPES,
                     'last_used_at' => $key->last_used_at?->diffForHumans(),
                     'created_at' => $key->created_at?->toDateString(),
                 ])

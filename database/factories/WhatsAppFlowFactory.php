@@ -21,6 +21,7 @@ class WhatsAppFlowFactory extends Factory
         return [
             'profile_id' => Profile::factory(),
             'name' => fake()->words(3, true),
+            'trigger_type' => WhatsAppFlow::TRIGGER_KEYWORD,
             'trigger_keyword' => 'start',
             'description' => fake()->sentence(),
             'steps' => [
