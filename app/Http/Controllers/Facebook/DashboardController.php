@@ -8,6 +8,7 @@ use App\Models\AutomationFlow;
 use App\Models\AutomationPause;
 use App\Models\FacebookAutomation;
 use App\Models\FacebookMessage;
+use App\Services\MetaOAuth;
 use App\Support\Automations\FlowAnalytics;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -66,6 +67,8 @@ class DashboardController extends Controller
                 'has_token' => filled($account->facebook_page_access_token),
                 'webhook_url' => route('webhooks.facebook'),
                 'graph_version' => (string) (setting('facebook_graph_version') ?: 'v21.0'),
+                'oauth_available' => app(MetaOAuth::class)->isConfigured(),
+                'connect_url' => route('meta.connect'),
             ],
             'automations' => collect(FacebookAutomation::DEFAULTS)
                 ->map(function (array $definition, string $key) use ($automationRows): array {

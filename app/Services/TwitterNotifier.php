@@ -8,6 +8,8 @@ use App\Models\TwitterAutomation;
 use App\Services\Automations\AutomationGuard;
 use App\Services\Automations\FlowRunner;
 use App\Services\Automations\OptOutHandler;
+use App\Support\Automations\KeywordRuleEvaluator;
+use App\Support\Automations\QuietHours;
 use Illuminate\Support\Str;
 
 class TwitterNotifier
@@ -128,23 +130,33 @@ class TwitterNotifier
      */
     private function replyFor(Profile $profile, string $text, ?string $username): array
     {
-        $haystack = Str::lower($text);
-
         $rules = $profile->twitterAutomations()
             ->where('key', 'keyword')
             ->where('is_enabled', true)
-            ->orderBy('id')
             ->get();
 
-        foreach ($rules as $rule) {
-            $keywords = array_filter(array_map(
-                fn (string $keyword): string => Str::lower(trim($keyword)),
-                explode(',', (string) $rule->keywords),
-            ));
+        if ($rules->isNotEmpty()) {
+            $evaluation = app(KeywordRuleEvaluator::class)->evaluate($profile, $rules, $text, (string) $username, 'twitter');
 
-            foreach ($keywords as $keyword) {
-                if (! str_contains($haystack, $keyword)) {
-                    continue;
+            if ($evaluation !== null) {
+                $rule = $evaluation['rule'];
+
+                if ($evaluation['quiet']) {
+                    $this->record($profile, $rule->name, AutomationActivity::STATUS_SKIPPED, $username, __(
+                        'Quiet hours are active until :time.',
+                        ['time' => $profile->automation_quiet_end],
+                    ));
+
+                    return ['body' => '', 'rule' => null];
+                }
+
+                if ($evaluation['cooldown_minutes'] > 0) {
+                    $this->record($profile, $rule->name, AutomationActivity::STATUS_SKIPPED, $username, __(
+                        'This rule replied recently. It can answer this contact again in :minutes minutes.',
+                        ['minutes' => $evaluation['cooldown_minutes']],
+                    ));
+
+                    return ['body' => '', 'rule' => null];
                 }
 
                 return [
@@ -163,6 +175,15 @@ class TwitterNotifier
         );
 
         if (! $automation->is_enabled) {
+            return ['body' => '', 'rule' => null];
+        }
+
+        if (app(QuietHours::class)->isQuiet($profile)) {
+            $this->record($profile, null, AutomationActivity::STATUS_SKIPPED, $username, __(
+                'Quiet hours are active until :time.',
+                ['time' => $profile->automation_quiet_end],
+            ));
+
             return ['body' => '', 'rule' => null];
         }
 

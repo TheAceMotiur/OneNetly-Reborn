@@ -69,6 +69,16 @@ class PublicMenuController extends Controller
                 'count' => $profile->reviews()->where('is_approved', true)->count(),
                 'average' => round((float) $profile->reviews()->where('is_approved', true)->avg('rating'), 1),
             ],
+            'reservation' => [
+                'min_notice_hours' => (int) $profile->reservation_min_notice_hours,
+                'max_days_ahead' => (int) $profile->reservation_max_days_ahead,
+                'slot_interval_minutes' => (int) $profile->reservation_slot_interval_minutes,
+                'blackout_dates' => $profile->reservation_blackout_dates ?? [],
+                'max_party' => (int) $profile->reservation_max_party,
+                'auto_confirm' => (bool) $profile->reservation_auto_confirm,
+                'slot_capacity' => (int) $profile->reservation_slot_capacity,
+                'latest_date' => today()->addDays((int) $profile->reservation_max_days_ahead)->toDateString(),
+            ],
             'allergens' => Profile::ALLERGENS,
             'dayparts' => MenuCategory::DAYPARTS,
             'menu' => $profile->menuCategories

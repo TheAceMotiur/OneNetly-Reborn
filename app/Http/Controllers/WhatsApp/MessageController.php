@@ -53,6 +53,7 @@ class MessageController extends Controller
         $profile = $this->automationAccount($request)->workspaceProfile();
 
         abort_unless($message->profile_id === $profile->id, 404);
+        abort_unless($message->channel === 'whatsapp', 422);
         abort_unless($message->direction === 'outbound' && $message->status === 'failed', 422);
 
         $client = app(WhatsAppClient::class);

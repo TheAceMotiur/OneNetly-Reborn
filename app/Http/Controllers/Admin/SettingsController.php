@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AiCredential;
+use App\Services\PaymentGatewayTester;
 use App\Services\SettingsService;
 use App\Support\AdSense;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -15,10 +17,15 @@ use Inertia\Response;
 class SettingsController extends Controller
 {
     /**
-     * Show every application setting, grouped for the admin screen.
+     * Show one settings group, chosen from the admin sidebar submenu.
      */
-    public function edit(SettingsService $settings): Response
+    public function edit(Request $request, SettingsService $settings): Response
     {
+        $groups = (array) config('settings.groups', []);
+        $activeGroup = (string) ($request->route('group') ?? 'general');
+
+        abort_unless(array_key_exists($activeGroup, $groups), 404);
+
         $values = $settings->all();
         $mailPasswordSet = filled($values['mail_password'] ?? null);
         $values['mail_password'] = '';
@@ -40,13 +47,24 @@ class SettingsController extends Controller
         $values['instagram_app_secret'] = '';
         $twitterClientSecretSet = filled($values['twitter_client_secret'] ?? null);
         $values['twitter_client_secret'] = '';
-        $googleAiKeySet = filled($values['google_ai_api_key'] ?? null);
-        $values['google_ai_api_key'] = '';
-        $openRouterKeySet = filled($values['openrouter_api_key'] ?? null);
-        $values['openrouter_api_key'] = '';
+        $stripeSecretSet = filled($values['stripe_secret_key'] ?? null);
+        $values['stripe_secret_key'] = '';
+        $stripeWebhookSet = filled($values['stripe_webhook_secret'] ?? null);
+        $values['stripe_webhook_secret'] = '';
+        $squareTokenSet = filled($values['square_access_token'] ?? null);
+        $values['square_access_token'] = '';
+        $squareSignatureKeySet = filled($values['square_webhook_signature_key'] ?? null);
+        $values['square_webhook_signature_key'] = '';
+        $paddleApiKeySet = filled($values['paddle_api_key'] ?? null);
+        $values['paddle_api_key'] = '';
+        $paddleWebhookSet = filled($values['paddle_webhook_secret'] ?? null);
+        $values['paddle_webhook_secret'] = '';
+        $paypalClientSecretSet = filled($values['paypal_client_secret'] ?? null);
+        $values['paypal_client_secret'] = '';
 
         return Inertia::render('admin/settings/Index', [
-            'groups' => config('settings.groups'),
+            'groups' => $groups,
+            'activeGroup' => $activeGroup,
             'settings' => $values,
             'mailPasswordSet' => $mailPasswordSet,
             'textbeeKeySet' => $textbeeKeySet,
@@ -58,8 +76,13 @@ class SettingsController extends Controller
             'instagramVerifyTokenSet' => $instagramVerifyTokenSet,
             'instagramAppSecretSet' => $instagramAppSecretSet,
             'twitterClientSecretSet' => $twitterClientSecretSet,
-            'googleAiKeySet' => $googleAiKeySet,
-            'openRouterKeySet' => $openRouterKeySet,
+            'stripeSecretSet' => $stripeSecretSet,
+            'stripeWebhookSet' => $stripeWebhookSet,
+            'squareTokenSet' => $squareTokenSet,
+            'squareSignatureKeySet' => $squareSignatureKeySet,
+            'paddleApiKeySet' => $paddleApiKeySet,
+            'paddleWebhookSet' => $paddleWebhookSet,
+            'paypalClientSecretSet' => $paypalClientSecretSet,
             'aiCredentials' => AiCredential::query()
                 ->ordered()
                 ->get()
@@ -67,7 +90,7 @@ class SettingsController extends Controller
                     'id' => $credential->id,
                     'provider' => $credential->provider,
                     'label' => $credential->label,
-                    'model' => $credential->model,
+                    'models' => $credential->modelList(),
                     'masked_key' => $credential->maskedKey(),
                     'is_frozen' => $credential->isFrozen(),
                     'frozen_until' => $credential->frozen_until?->toIso8601String(),
@@ -79,6 +102,25 @@ class SettingsController extends Controller
                 ->values()
                 ->all(),
         ]);
+    }
+
+    /**
+     * Check the saved credentials for one payment gateway.
+     */
+    public function testPayment(Request $request, PaymentGatewayTester $tester): RedirectResponse
+    {
+        $data = $request->validate([
+            'provider' => ['required', 'string', Rule::in(['paypal', 'stripe', 'paddle', 'square'])],
+        ]);
+
+        $result = $tester->test($data['provider']);
+
+        Inertia::flash('toast', [
+            'type' => $result['ok'] ? 'success' : 'error',
+            'message' => $result['message'],
+        ]);
+
+        return back();
     }
 
     /**
@@ -148,12 +190,18 @@ class SettingsController extends Controller
             unset($data['twitter_client_secret']);
         }
 
-        if (blank($data['google_ai_api_key'] ?? null)) {
-            unset($data['google_ai_api_key']);
-        }
-
-        if (blank($data['openrouter_api_key'] ?? null)) {
-            unset($data['openrouter_api_key']);
+        foreach ([
+            'stripe_secret_key',
+            'stripe_webhook_secret',
+            'square_access_token',
+            'square_webhook_signature_key',
+            'paddle_api_key',
+            'paddle_webhook_secret',
+            'paypal_client_secret',
+        ] as $secretKey) {
+            if (blank($data[$secretKey] ?? null)) {
+                unset($data[$secretKey]);
+            }
         }
 
         foreach ($definitions as $key => $definition) {

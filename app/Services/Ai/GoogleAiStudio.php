@@ -20,6 +20,60 @@ class GoogleAiStudio implements AiProvider
         private readonly string $model,
     ) {}
 
+    /**
+     * The Gemini models one key may use for generateContent.
+     *
+     * @return list<array{id: string, label: string, description: string|null}>
+     *
+     * @throws AiRequestFailed when Google rejects the key.
+     */
+    public static function availableModels(string $apiKey): array
+    {
+        $response = Http::timeout(20)
+            ->acceptJson()
+            ->withHeaders(['x-goog-api-key' => $apiKey])
+            ->get('https://generativelanguage.googleapis.com/v1beta/models', ['pageSize' => 200]);
+
+        if ($response->failed()) {
+            throw new AiRequestFailed(
+                __('Google rejected the API key.'),
+                $response->status(),
+                $response->body(),
+            );
+        }
+
+        $models = [];
+
+        foreach ((array) $response->json('models', []) as $model) {
+            if (! is_array($model)) {
+                continue;
+            }
+
+            $methods = (array) ($model['supportedGenerationMethods'] ?? []);
+
+            if (! in_array('generateContent', $methods, true)) {
+                continue;
+            }
+
+            $id = (string) ($model['name'] ?? '');
+            $id = str_starts_with($id, 'models/') ? substr($id, 7) : $id;
+
+            if ($id === '') {
+                continue;
+            }
+
+            $models[$id] = [
+                'id' => $id,
+                'label' => (string) ($model['displayName'] ?? $id),
+                'description' => isset($model['description']) ? (string) $model['description'] : null,
+            ];
+        }
+
+        ksort($models);
+
+        return array_values($models);
+    }
+
     public function key(): string
     {
         return 'google';

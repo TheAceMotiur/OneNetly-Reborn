@@ -5,16 +5,26 @@ use App\Models\Profile;
 use App\Models\Reservation;
 use App\Models\User;
 
-test('an owner with restaurant orders cannot delete their account', function () {
+test('deleting an account removes the login and anonymises past orders', function () {
     $owner = User::factory()->create(['password' => 'password']);
     $profile = Profile::factory()->for($owner)->restaurant()->create();
-    Order::factory()->for($profile)->create();
+    $order = Order::factory()->for($profile)->create([
+        'customer_name' => 'Ada',
+        'customer_phone' => '+97455512345',
+        'customer_email' => 'ada@example.com',
+    ]);
 
     $this->actingAs($owner)
         ->delete(route('profile.destroy'), ['password' => 'password'])
-        ->assertSessionHasErrors('password');
+        ->assertRedirect('/');
 
-    expect(User::find($owner->id))->not->toBeNull();
+    $order->refresh();
+
+    expect(User::find($owner->id))->toBeNull()
+        ->and($order->customer_name)->toBe('Deleted customer')
+        ->and($order->customer_phone)->toBe('')
+        ->and($order->customer_email)->toBeNull()
+        ->and(Profile::find($profile->id)?->is_published)->toBeFalse();
 });
 
 test('admins cannot delete a page that has orders', function () {
@@ -29,16 +39,23 @@ test('admins cannot delete a page that has orders', function () {
     expect(Profile::find($profile->id))->not->toBeNull();
 });
 
-test('an owner with restaurant bookings cannot delete their account', function () {
+test('deleting an account anonymises past restaurant bookings', function () {
     $owner = User::factory()->create(['password' => 'password']);
     $profile = Profile::factory()->for($owner)->restaurant()->create();
-    Reservation::factory()->for($profile)->create();
+    $reservation = Reservation::factory()->for($profile)->create([
+        'name' => 'Ada',
+        'phone' => '+97455512345',
+    ]);
 
     $this->actingAs($owner)
         ->delete(route('profile.destroy'), ['password' => 'password'])
-        ->assertSessionHasErrors('password');
+        ->assertRedirect('/');
 
-    expect(User::find($owner->id))->not->toBeNull();
+    $reservation->refresh();
+
+    expect(User::find($owner->id))->toBeNull()
+        ->and($reservation->name)->toBe('Deleted customer')
+        ->and($reservation->phone)->toBe('');
 });
 
 test('accounts without orders can still be deleted', function () {

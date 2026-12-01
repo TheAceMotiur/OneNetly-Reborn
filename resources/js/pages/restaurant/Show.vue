@@ -233,6 +233,13 @@ const props = defineProps<{
     allergens: Record<string, string>;
     reviews: PublicReview[];
     review_stats: { count: number; average: number };
+    reservation?: {
+        min_notice_hours: number;
+        max_days_ahead: number;
+        slot_interval_minutes: number;
+        blackout_dates: string[];
+        max_party: number;
+    };
 }>();
 
 const page = usePage();
@@ -752,6 +759,19 @@ const sentServices = ref<string[]>([]);
 
 const reservationOpen = ref(false);
 const reserving = ref(false);
+const maxReservationDate = computed(() => {
+    const date = new Date();
+    date.setDate(date.getDate() + (props.reservation?.max_days_ahead ?? 60));
+
+    return date.toISOString().slice(0, 10);
+});
+const reservationStepSeconds = computed(
+    () => Math.max(15, props.reservation?.slot_interval_minutes ?? 30) * 60,
+);
+const reservationPartyMax = computed(() => props.reservation?.max_party ?? 30);
+const reservationNotice = computed(
+    () => props.reservation?.min_notice_hours ?? 0,
+);
 const reservationErrors = ref<Record<string, string>>({});
 const reservationForm = reactive({
     name: '',
@@ -1688,7 +1708,7 @@ function submitOrder(): void {
                                 v-model.number="reservationForm.party_size"
                                 type="number"
                                 min="1"
-                                max="30"
+                                :max="reservationPartyMax"
                                 required
                                 class="w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring"
                             />
@@ -1707,6 +1727,7 @@ function submitOrder(): void {
                                 id="res-date"
                                 v-model="reservationForm.reservation_date"
                                 type="date"
+                                :max="maxReservationDate"
                                 required
                                 class="w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring"
                             />
@@ -1725,9 +1746,16 @@ function submitOrder(): void {
                                 id="res-time"
                                 v-model="reservationForm.reservation_time"
                                 type="time"
+                                :step="reservationStepSeconds"
                                 required
                                 class="w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring"
                             />
+                            <p
+                                v-if="reservationNotice > 0"
+                                class="text-[11px] text-muted-foreground"
+                            >
+                                At least {{ reservationNotice }} hours notice
+                            </p>
                             <p
                                 v-if="reservationErrors.reservation_time"
                                 class="text-xs text-red-500"

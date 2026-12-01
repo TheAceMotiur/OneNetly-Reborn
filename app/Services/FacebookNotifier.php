@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\InboxChannel;
 use App\Models\AutomationActivity;
 use App\Models\FacebookAutomation;
 use App\Models\FacebookMessage;
@@ -9,6 +10,7 @@ use App\Models\Profile;
 use App\Services\Automations\AutomationGuard;
 use App\Services\Automations\FlowRunner;
 use App\Services\Automations\OptOutHandler;
+use App\Services\Inbox\UnifiedInbox;
 use Illuminate\Support\Str;
 
 class FacebookNotifier
@@ -52,6 +54,16 @@ class FacebookNotifier
             'external_id' => is_string($externalId) ? $externalId : null,
             'meta' => $event,
         ]);
+
+        app(UnifiedInbox::class)->inbound(
+            $profile,
+            InboxChannel::Facebook,
+            $psid,
+            null,
+            $body !== '' ? $body : null,
+            is_string($externalId) ? $externalId : null,
+            $event,
+        );
 
         if ($body !== '') {
             if (app(OptOutHandler::class)->handle($profile, 'facebook', $psid, $body)) {

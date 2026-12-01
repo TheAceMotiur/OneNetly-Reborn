@@ -194,6 +194,12 @@ class WhatsAppClient
             return null;
         }
 
+        $meter = app(UsageMeter::class);
+
+        if (! $meter->allows($account, 'whatsapp_message')) {
+            return null;
+        }
+
         $recipient = WhatsAppContact::normalisePhone($phone);
 
         if ($recipient === '') {
@@ -202,6 +208,8 @@ class WhatsAppClient
 
         $message = $profile->whatsappMessages()->create([
             'contact_phone' => $recipient,
+            'channel' => 'whatsapp',
+            'contact_handle' => $recipient,
             'contact_name' => $contactName,
             'direction' => 'outbound',
             'message_type' => $templateName !== null ? 'template' : 'text',
@@ -229,6 +237,8 @@ class WhatsAppClient
                     'external_id' => $response->json('messages.0.id'),
                     'meta' => $response->json(),
                 ]);
+
+                $meter->record($account, 'whatsapp_message');
             } else {
                 $message->update([
                     'status' => 'failed',

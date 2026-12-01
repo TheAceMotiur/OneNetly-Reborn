@@ -63,6 +63,25 @@ const navGroups = [
         ],
     },
     {
+        title: 'WhatsApp',
+        items: [
+            { id: 'whatsapp-setup', title: 'Cloud API setup' },
+            { id: 'whatsapp-webhook', title: 'Webhook & verification' },
+            { id: 'whatsapp-limits', title: 'Templates & limits' },
+        ],
+    },
+    {
+        title: 'Automations',
+        items: [
+            { id: 'automations', title: 'Overview' },
+            { id: 'automation-rules', title: 'Keyword rules' },
+            { id: 'automation-flows', title: 'Flows' },
+            { id: 'automation-hours', title: 'Quiet hours & pause' },
+            { id: 'automation-ai', title: 'AI fallback & agent' },
+            { id: 'automation-actions', title: 'Post-run actions' },
+        ],
+    },
+    {
         title: 'Reference',
         items: [
             { id: 'reference', title: 'Reference tables' },
@@ -265,6 +284,19 @@ if (($event['event'] ?? null) === 'order.created') {
 http_response_code(200);
 echo 'ok';`;
 
+const automationWebhookPayload = `{
+  "event": "automation.sent",
+  "profile": "joes-pizza",
+  "tool": "whatsapp",
+  "automation": "keyword",
+  "trigger": "inbound_message",
+  "contact": "+974 5550 1234",
+  "contact_name": "Maya",
+  "rule": "Opening hours",
+  "detail": null,
+  "sent_at": "2026-12-01T09:12:44+00:00"
+}`;
+
 const verifyNode = `const crypto = require('node:crypto');
 const express = require('express');
 
@@ -319,9 +351,11 @@ app.post(
                     Product &amp; POS API docs
                 </h1>
                 <p class="mt-3 text-sm leading-relaxed text-muted-foreground">
-                    Everything in the restaurant workspace, the public menu, and
-                    the open REST + webhook API any POS or integration can use.
-                    Field names below match the JSON the application returns.
+                    Everything in the restaurant workspace, the public menu, the
+                    open REST + webhook API any POS or integration can use, and
+                    the automations that answer customers on every connected
+                    channel. Field names below match the JSON the application
+                    returns.
                 </p>
                 <div class="mt-5 flex flex-wrap gap-2 text-xs">
                     <span class="rounded-full border px-3 py-1 font-medium">
@@ -333,6 +367,12 @@ app.post(
                     <span class="rounded-full border px-3 py-1 font-medium">
                         JSON over HTTPS
                     </span>
+                    <a
+                        href="#automations"
+                        class="rounded-full border px-3 py-1 font-medium"
+                    >
+                        Channel automations
+                    </a>
                     <a
                         href="#getting-started"
                         class="rounded-full bg-foreground px-3 py-1 font-medium text-background"
@@ -1656,6 +1696,1053 @@ app.post(
                                 </tbody>
                             </table>
                         </div>
+                    </section>
+
+                    <section id="whatsapp-setup" class="scroll-mt-24">
+                        <h2 class="text-2xl font-semibold tracking-tight">
+                            Connecting WhatsApp (Cloud API)
+                        </h2>
+                        <p class="mt-3 text-sm leading-relaxed text-muted-foreground">
+                            Your own Meta WhatsApp Business number sends every
+                            message — campaign, automation or inbox reply. There
+                            are two ways to connect it: the
+                            <strong>Connect with Meta</strong> card when the
+                            administrator has enabled Embedded Signup, or the
+                            manual fields in
+                            <strong>WhatsApp → Settings</strong>. Both end on the
+                            same saved credentials.
+                        </p>
+
+                        <h3 class="mt-6 text-lg font-semibold">
+                            Get the credentials from Meta
+                        </h3>
+                        <ol
+                            class="mt-3 space-y-2 text-sm text-muted-foreground"
+                        >
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >1. Open the WhatsApp API setup.</span
+                                >
+                                In
+                                <code class="text-xs"
+                                    >developers.facebook.com</code
+                                >
+                                → your Meta app → WhatsApp → API setup, or Meta
+                                Business Suite → Settings → Business settings →
+                                Accounts → WhatsApp Business account → API setup.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >2. Add the sending number.</span
+                                >
+                                Register and verify the business phone number
+                                and get its display name approved. It must not be
+                                active in the normal WhatsApp app at the same
+                                time.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >3. Copy the Phone number ID.</span
+                                >
+                                It is the long numeric ID next to the number on
+                                the API setup page — not the phone number
+                                itself. OneNetly posts messages to this ID.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >4. Copy the WhatsApp Business Account
+                                    ID.</span
+                                >
+                                WhatsApp Manager → Account overview. Optional
+                                for sending; required to sync approved
+                                templates.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >5. Create a permanent token.</span
+                                >
+                                Business settings → Users → System users → Add,
+                                give it your app and the WhatsApp account as
+                                assets, then Generate new token with
+                                <code class="text-xs"
+                                    >whatsapp_business_messaging</code
+                                >
+                                and
+                                <code class="text-xs"
+                                    >whatsapp_business_management</code
+                                >. It is shown once, so store it safely. The
+                                temporary token on the API setup page expires in
+                                24 hours and is only useful for testing.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >6. Paste it all in OneNetly.</span
+                                >
+                                WhatsApp → Settings: tick
+                                <strong>Enable WhatsApp</strong>, fill Display
+                                number, Phone number ID, WhatsApp Business
+                                Account ID and Access token, choose whether Order
+                                updates and Booking updates send, then
+                                <strong>Save settings</strong>.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >7. Test the connection.</span
+                                >
+                                OneNetly reads the phone number from Graph API
+                                and reports the verified business name and
+                                number. A failure shows Meta's own reason — an
+                                expired token, the wrong phone number ID or a
+                                missing permission.
+                            </li>
+                        </ol>
+                        <p class="mt-3 text-sm text-muted-foreground">
+                            An administrator also has to keep WhatsApp enabled
+                            platform-wide in
+                            <strong>Admin → Settings → WhatsApp</strong>; the
+                            workspace switch alone cannot send anything while it
+                            is off. Inbound messages and STOP handling also need
+                            the webhook below to be reachable.
+                        </p>
+
+                        <div class="mt-4 overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead
+                                    class="border-b text-xs tracking-wide text-muted-foreground uppercase"
+                                >
+                                    <tr>
+                                        <th class="py-2 pr-4 font-medium">
+                                            Field
+                                        </th>
+                                        <th class="py-2 pr-4 font-medium">
+                                            Where it comes from
+                                        </th>
+                                        <th class="py-2 font-medium">Notes</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y">
+                                    <tr>
+                                        <td class="py-2 pr-4 font-medium">
+                                            Display number
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            Your business number in E.164
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            A label for the workspace. Meta uses
+                                            the phone number ID, not this.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4 font-medium">
+                                            Phone number ID
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            API setup page
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Routes sending and matches inbound
+                                            webhooks to this workspace, so it
+                                            must be the same number.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4 font-medium">
+                                            WhatsApp Business Account ID
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            WhatsApp Manager → Account overview
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Optional. Without it template sync
+                                            returns an empty list.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4 font-medium">
+                                            Access token
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            System user token
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Stored encrypted and never sent back
+                                            to the browser. Leave blank to keep
+                                            the saved token; 
+                                            <strong>Remove the saved token</strong>
+                                            clears it.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4 font-medium">
+                                            Order / Booking updates
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            Your choice per workspace
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Turn each group of built-in
+                                            automations on or off without
+                                            editing every message.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="mt-3 text-sm text-muted-foreground">
+                            Meta's own help for these steps:
+                            <a
+                                href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="font-medium text-foreground underline underline-offset-4"
+                            >
+                                WhatsApp Cloud API — get started
+                            </a>
+                            and
+                            <a
+                                href="https://developers.facebook.com/docs/whatsapp/business-management-api/get-started"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="font-medium text-foreground underline underline-offset-4"
+                            >
+                                Business Management API tokens
+                            </a>
+                            .
+                        </p>
+                    </section>
+
+                    <section id="whatsapp-webhook" class="scroll-mt-24">
+                        <h2 class="text-2xl font-semibold tracking-tight">
+                            Webhook &amp; verification
+                        </h2>
+                        <p class="mt-3 text-sm text-muted-foreground">
+                            Inbound messages, button replies, delivery receipts
+                            and STOP requests all arrive by webhook. Nothing
+                            inbound works until Meta can reach your installation.
+                        </p>
+                        <ol
+                            class="mt-3 space-y-2 text-sm text-muted-foreground"
+                        >
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >1. Callback URL.</span
+                                >
+                                <code class="text-xs"
+                                    >https://your-domain/webhooks/whatsapp</code
+                                >
+                                — GET for the handshake, POST for events. Use
+                                HTTPS with a valid certificate; local development
+                                needs a public tunnel.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >2. Verify token.</span
+                                >
+                                Set by the administrator in
+                                <strong>Admin → Settings → WhatsApp</strong>. Meta
+                                echoes it as
+                                <code class="text-xs">hub.verify_token</code>
+                                and the application answers with
+                                <code class="text-xs">hub.challenge</code> as
+                                plain text. A wrong or missing token is refused
+                                with 403.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >3. App secret.</span
+                                >
+                                Also in the admin WhatsApp settings, and it must
+                                match the Meta app secret. Every POST is checked
+                                against
+                                <code class="text-xs"
+                                    >X-Hub-Signature-256</code
+                                >
+                                (HMAC-SHA256 of the raw body) and rejected with
+                                401 when it does not match.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >4. Subscribe the fields.</span
+                                >
+                                Meta app → WhatsApp → Configuration → Edit: paste
+                                the callback URL and verify token, then subscribe
+                                to <code class="text-xs">messages</code>. Add
+                                <code class="text-xs"
+                                    >message_template_status_update</code
+                                >
+                                if you want approval changes recorded.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >5. Send a test message.</span
+                                >
+                                From a phone, message the business number. The
+                                contact opens in Inbox and Contacts, the message
+                                is stored, and the reply order runs: opt-out,
+                                pause, flows, keyword rule, AI fallback, then the
+                                welcome message for a brand new contact.
+                            </li>
+                        </ol>
+                    </section>
+
+                    <section id="whatsapp-limits" class="scroll-mt-24">
+                        <h2 class="text-2xl font-semibold tracking-tight">
+                            Templates &amp; limits
+                        </h2>
+                        <div class="mt-4 space-y-4 text-sm">
+                            <div class="rounded-xl border p-4">
+                                <p class="font-semibold">
+                                    The 24-hour service window
+                                </p>
+                                <p
+                                    class="mt-1 leading-relaxed text-muted-foreground"
+                                >
+                                    Free-form text is allowed for 24 hours after
+                                    the contact's last message. Outside that
+                                    window Meta only delivers approved templates,
+                                    so use a campaign or a built-in automation
+                                    that points at a template name.
+                                </p>
+                            </div>
+                            <div class="rounded-xl border p-4">
+                                <p class="font-semibold">Templates</p>
+                                <p
+                                    class="mt-1 leading-relaxed text-muted-foreground"
+                                >
+                                    <strong>Templates → Sync</strong> pulls the
+                                    approved templates from your WhatsApp
+                                    Business Account — name, category, language,
+                                    header, body, footer and buttons — and needs
+                                    the account ID and a token with
+                                    <code class="text-xs"
+                                        >whatsapp_business_management</code
+                                    >. Templates created here still go through
+                                    Meta approval before they can be sent.
+                                </p>
+                            </div>
+                            <div class="rounded-xl border p-4">
+                                <p class="font-semibold">Daily sending limit</p>
+                                <p
+                                    class="mt-1 leading-relaxed text-muted-foreground"
+                                >
+                                    WhatsApp → Settings → Daily sending limit caps
+                                    outbound messages per account per day across
+                                    campaigns, flows and automations. 0 removes
+                                    the cap. It protects your bill; Meta's own
+                                    messaging tier still applies on top.
+                                </p>
+                            </div>
+                            <div class="rounded-xl border p-4">
+                                <p class="font-semibold">Failures and consent</p>
+                                <p
+                                    class="mt-1 leading-relaxed text-muted-foreground"
+                                >
+                                    A rejected send stores Meta's error on the
+                                    message and keeps it visible in the inbox and
+                                    Recent activity. Campaigns only send to
+                                    opted-in contacts, an inbound message opts a
+                                    contact in, and STOP opts them out until they
+                                    reply START.
+                                </p>
+                            </div>
+                            <div class="rounded-xl border p-4">
+                                <p class="font-semibold">Media</p>
+                                <p
+                                    class="mt-1 leading-relaxed text-muted-foreground"
+                                >
+                                    Images, videos and documents are sent by
+                                    public HTTPS link, so the file must be
+                                    reachable without a login. Keep each file
+                                    under Meta's size limit for its type.
+                                </p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="automations" class="scroll-mt-24">
+                        <h2 class="text-2xl font-semibold tracking-tight">
+                            Automations
+                        </h2>
+                        <p class="mt-3 text-sm leading-relaxed text-muted-foreground">
+                            Every connected channel has an
+                            <strong>Automations</strong> tab built from the same
+                            pieces: keyword rules, conversation flows, quiet
+                            hours, an optional AI fallback and a pause switch.
+                            Consent is shared, so a contact who replies
+                            <code class="text-xs">STOP</code> on one channel is
+                            left alone everywhere.
+                        </p>
+                        <div class="mt-5 grid gap-3 text-sm sm:grid-cols-3">
+                            <div class="rounded-xl border p-4">
+                                <p class="font-semibold">WhatsApp</p>
+                                <p
+                                    class="mt-1 text-xs leading-relaxed text-muted-foreground"
+                                >
+                                    Six built-in updates (welcome, orders,
+                                    bookings), keyword rules,
+                                    message/delay/tag flows and the AI agent.
+                                    Open
+                                    <code class="text-xs">/whatsapp</code> →
+                                    Automations.
+                                </p>
+                            </div>
+                            <div class="rounded-xl border p-4">
+                                <p class="font-semibold">Facebook &amp; Instagram</p>
+                                <p
+                                    class="mt-1 text-xs leading-relaxed text-muted-foreground"
+                                >
+                                    Keyword rules plus multi-step flows for DMs,
+                                    comments and new messages, from
+                                    <code class="text-xs">/facebook</code> and
+                                    <code class="text-xs">/instagram</code>.
+                                </p>
+                            </div>
+                            <div class="rounded-xl border p-4">
+                                <p class="font-semibold">Twitter</p>
+                                <p
+                                    class="mt-1 text-xs leading-relaxed text-muted-foreground"
+                                >
+                                    Keyword rules and mention flows, from
+                                    <code class="text-xs">/twitter</code>.
+                                    Replies are trimmed to 280 characters, and
+                                    opt-out confirmations go out as a reply.
+                                </p>
+                            </div>
+                        </div>
+
+                        <h3 class="mt-6 text-lg font-semibold">
+                            What answers first
+                        </h3>
+                        <ol
+                            class="mt-3 space-y-2 text-sm text-muted-foreground"
+                        >
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >1. Opt-out.</span
+                                >
+                                STOP, unsubscribe, remove me, إلغاء, detener and
+                                similar phrases record a block and send one
+                                confirmation. START, resume, اشترك or continuar
+                                turn automated messages back on. A blocked
+                                contact never receives an automation.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >2. Human takeover.</span
+                                >
+                                A conversation a person replied in stays paused
+                                until you resume automations on that thread.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >3. Channel pause.</span
+                                >
+                                The pause switch stops every automation on that
+                                platform without deleting any of them.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >4. Conversation flow.</span
+                                >
+                                A contact already inside a flow has their answer
+                                matched to the options the flow offered, and
+                                moves to the step that option points at.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >5. New flow.</span
+                                >
+                                Otherwise the first active flow whose trigger
+                                matches the message sends its first step.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >6. Keyword rule.</span
+                                >
+                                The enabled rule with the highest priority that
+                                matches the text replies.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >7. AI fallback.</span
+                                >
+                                WhatsApp only, and only when it is switched on
+                                and still under its daily cap.
+                            </li>
+                        </ol>
+                        <p class="mt-3 text-sm text-muted-foreground">
+                            Quiet hours sit across the conversational steps: the
+                            welcome message, keyword rules and the AI fallback
+                            hold back inside the window, while flows and
+                            order/booking updates keep running. Every sent or
+                            skipped run is written to the activity feed with the
+                            reason, so silence is always explainable.
+                        </p>
+
+                        <h3 class="mt-6 text-lg font-semibold">
+                            Built-in WhatsApp updates
+                        </h3>
+                        <p class="mt-2 text-sm text-muted-foreground">
+                            These six rows exist for every page. Turn each on,
+                            edit its message, or point it at an approved
+                            template from Meta. Placeholders:
+                            <code class="text-xs">{customer}</code>
+                            <code class="text-xs">{restaurant}</code>
+                            <code class="text-xs">{reference}</code>
+                            <code class="text-xs">{total}</code>
+                            <code class="text-xs">{track_url}</code>
+                            <code class="text-xs">{status}</code>
+                            <code class="text-xs">{party}</code>
+                            <code class="text-xs">{date}</code>
+                            <code class="text-xs">{time}</code>.
+                        </p>
+                        <div class="mt-4 overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead
+                                    class="border-b text-xs tracking-wide text-muted-foreground uppercase"
+                                >
+                                    <tr>
+                                        <th class="py-2 pr-4 font-medium">
+                                            Key
+                                        </th>
+                                        <th class="py-2 pr-4 font-medium">
+                                            Sent when
+                                        </th>
+                                        <th class="py-2 font-medium">Notes</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y">
+                                    <tr>
+                                        <td class="py-2 pr-4">
+                                            <code class="text-xs">welcome</code>
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            A new contact messages you
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Skipped during quiet hours.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4">
+                                            <code class="text-xs"
+                                                >order_received</code
+                                            >
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            A guest places an order
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Includes the reference, total and
+                                            tracking link.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4">
+                                            <code class="text-xs"
+                                                >order_status</code
+                                            >
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            An order changes status
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Fires for new, preparing, ready,
+                                            completed and cancelled.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4">
+                                            <code class="text-xs"
+                                                >reservation_received</code
+                                            >
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            A guest requests a table
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Requires reservation updates to be on.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4">
+                                            <code class="text-xs"
+                                                >reservation_status</code
+                                            >
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            A booking is confirmed or cancelled
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Sends once per status change.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4">
+                                            <code class="text-xs"
+                                                >reservation_reminder</code
+                                            >
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            Before an upcoming confirmed booking
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Only for confirmed bookings.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section id="automation-rules" class="scroll-mt-24">
+                        <h2 class="text-2xl font-semibold tracking-tight">
+                            Keyword rules
+                        </h2>
+                        <p class="mt-3 text-sm text-muted-foreground">
+                            A keyword rule replies when an inbound message
+                            contains one of its keywords. Rules are per channel
+                            and per page, and the same matcher powers live
+                            replies, the simulated test in the dashboard and the
+                            activity reasons, so all three always agree.
+                        </p>
+                        <div class="mt-4 overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead
+                                    class="border-b text-xs tracking-wide text-muted-foreground uppercase"
+                                >
+                                    <tr>
+                                        <th class="py-2 pr-4 font-medium">
+                                            Field
+                                        </th>
+                                        <th class="py-2 pr-4 font-medium">
+                                            Rules
+                                        </th>
+                                        <th class="py-2 font-medium">Notes</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y">
+                                    <tr>
+                                        <td class="py-2 pr-4 font-medium">
+                                            Name
+                                        </td>
+                                        <td class="py-2 pr-4">Required, 80</td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Shown in the activity feed and the
+                                            test result.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4 font-medium">
+                                            Keywords
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            Required, 500, comma separated
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Matching ignores case and collapses
+                                            repeated spaces; any keyword is
+                                            enough.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4 font-medium">
+                                            Match mode
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            <code class="text-xs">contains</code>,
+                                            <code class="text-xs"
+                                                >starts_with</code
+                                            >
+                                            or
+                                            <code class="text-xs">exact</code>
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            <code class="text-xs">contains</code>
+                                            is the default.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4 font-medium">
+                                            Priority
+                                        </td>
+                                        <td class="py-2 pr-4">0&ndash;100</td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Highest wins; the older rule wins a
+                                            tie. Give “prices” a higher number
+                                            than “menu”.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4 font-medium">
+                                            Cooldown
+                                        </td>
+                                        <td class="py-2 pr-4">0&ndash;1440 minutes</td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Per contact. After a reply, the same
+                                            rule stays quiet for that contact
+                                            until the cooldown passes. 0 answers
+                                            every time.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4 font-medium">
+                                            Message
+                                        </td>
+                                        <td class="py-2 pr-4">Required, 1000</td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Placeholders
+                                            <code class="text-xs"
+                                                >{customer}</code
+                                            >
+                                            and
+                                            <code class="text-xs"
+                                                >{restaurant}</code
+                                            >
+                                            are replaced before sending.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4 font-medium">
+                                            Enabled
+                                        </td>
+                                        <td class="py-2 pr-4">Boolean</td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Disabled rules keep their settings
+                                            but never match.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="mt-3 text-sm text-muted-foreground">
+                            Use <strong>Test a message</strong> to see which rule
+                            would answer. The result says whether quiet hours
+                            hold it back, how long the cooldown still has to
+                            run, or that the AI fallback would take over.
+                        </p>
+                    </section>
+
+                    <section id="automation-flows" class="scroll-mt-24">
+                        <h2 class="text-2xl font-semibold tracking-tight">
+                            Flows
+                        </h2>
+                        <p class="mt-3 text-sm text-muted-foreground">
+                            Flows send several messages in order. There are two
+                            builders: WhatsApp flows driven by keyword trigger,
+                            and social flows with branching options.
+                        </p>
+
+                        <h3 class="mt-6 text-lg font-semibold">WhatsApp flows</h3>
+                        <p class="mt-2 text-sm text-muted-foreground">
+                            A WhatsApp flow starts when an inbound message matches
+                            its trigger keyword, then runs up to 20 steps:
+                        </p>
+                        <ul class="mt-3 space-y-2 text-sm text-muted-foreground">
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >Message</span
+                                >
+                                — up to 1000 characters, with
+                                <code class="text-xs">{name}</code> and
+                                <code class="text-xs">{restaurant}</code>
+                                placeholders.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >Delay</span
+                                >
+                                — 1 to 10080 minutes (7 days). The scheduler
+                                advances due flows every minute, so a 24-hour
+                                delay really waits a day.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >Tag</span
+                                >
+                                — adds a tag to the contact's conversation, so
+                                you can filter the inbox afterwards.
+                            </li>
+                        </ul>
+                        <p class="mt-3 text-sm text-muted-foreground">
+                            A contact can be inside a flow only once at a time;
+                            starting it again while it is active is ignored. A
+                            failed send stops the flow and stores the error
+                            instead of skipping ahead.
+                        </p>
+
+                        <h3 class="mt-6 text-lg font-semibold">
+                            Social flows (Facebook, Instagram, Twitter)
+                        </h3>
+                        <p class="mt-2 text-sm text-muted-foreground">
+                            A social flow sends its first step when its trigger
+                            matches. Every step can offer options; the contact's
+                            next message is matched to an option label (or its
+                            number) and the flow jumps to the step that option
+                            points at. Facebook and Instagram keep the
+                            conversation going in a DM; comment and mention flows
+                            send only their first step. A session expires after
+                            24 hours, and an answer that matches no option hands
+                            the message to the keyword rules.
+                        </p>
+                        <div class="mt-4 overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead
+                                    class="border-b text-xs tracking-wide text-muted-foreground uppercase"
+                                >
+                                    <tr>
+                                        <th class="py-2 pr-4 font-medium">
+                                            Platform
+                                        </th>
+                                        <th class="py-2 font-medium">
+                                            Triggers
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y">
+                                    <tr>
+                                        <td class="py-2 pr-4">Facebook</td>
+                                        <td class="py-2 text-muted-foreground">
+                                            <code class="text-xs"
+                                                >keyword</code
+                                            >
+                                            (keyword in a message),
+                                            <code class="text-xs">dm</code>
+                                            (any incoming message),
+                                            <code class="text-xs"
+                                                >comment</code
+                                            >
+                                            (new comment; keywords optional).
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4">Instagram</td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Same three triggers as Facebook.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4">Twitter</td>
+                                        <td class="py-2 text-muted-foreground">
+                                            <code class="text-xs"
+                                                >mention</code
+                                            >
+                                            (new mention) and
+                                            <code class="text-xs"
+                                                >keyword</code
+                                            >
+                                            (keyword in a mention).
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="mt-3 text-sm text-muted-foreground">
+                            Placeholders:
+                            <code class="text-xs">{customer}</code> /
+                            <code class="text-xs">{username}</code> for the
+                            contact, <code class="text-xs">{page}</code> for the
+                            Facebook page name and
+                            <code class="text-xs">{account}</code> for the
+                            Instagram or Twitter handle. The builder's
+                            <strong>Simulate</strong> panel walks the flow without
+                            sending anything and warns about empty steps, options
+                            that point nowhere, unreachable steps and Twitter
+                            messages that will be trimmed to 280 characters.
+                        </p>
+                    </section>
+
+                    <section id="automation-hours" class="scroll-mt-24">
+                        <h2 class="text-2xl font-semibold tracking-tight">
+                            Quiet hours &amp; pause
+                        </h2>
+                        <div class="mt-4 space-y-4 text-sm">
+                            <div class="rounded-xl border p-4">
+                                <p class="font-semibold">Quiet hours</p>
+                                <p
+                                    class="mt-1 leading-relaxed text-muted-foreground"
+                                >
+                                    Off by default. Set a start and end time to
+                                    keep conversational auto-replies inside your
+                                    working day. Windows that cross midnight work
+                                    (22:00 to 08:00), and the times use the
+                                    page's own timezone. The welcome message,
+                                    keyword replies and the AI fallback stay
+                                    silent inside the window and log the reason;
+                                    flows and order/booking updates still run.
+                                </p>
+                            </div>
+                            <div class="rounded-xl border p-4">
+                                <p class="font-semibold">Channel pause</p>
+                                <p
+                                    class="mt-1 leading-relaxed text-muted-foreground"
+                                >
+                                    One switch per platform stops every
+                                    automation on it — rules, flows and the AI
+                                    fallback. Nothing is deleted, and switching it
+                                    back on resumes immediately. Use it during a
+                                    service rush or an outage.
+                                </p>
+                            </div>
+                            <div class="rounded-xl border p-4">
+                                <p class="font-semibold">Conversation pause</p>
+                                <p
+                                    class="mt-1 leading-relaxed text-muted-foreground"
+                                >
+                                    Replying to a customer in the inbox pauses
+                                    automations for that one conversation, so
+                                    nobody talks over your staff.
+                                    <strong>Resume</strong> on the conversation
+                                    hands it back to the automations.
+                                </p>
+                            </div>
+                            <div class="rounded-xl border p-4">
+                                <p class="font-semibold">Opt-in and opt-out</p>
+                                <p
+                                    class="mt-1 leading-relaxed text-muted-foreground"
+                                >
+                                    Opt-outs are stored per contact and channel
+                                    and are checked before anything else, so a
+                                    stopped contact receives no campaign or
+                                    automation. Campaigns only send to opted-in
+                                    WhatsApp contacts, and a STOP also clears the
+                                    contact's opt-in flag.
+                                </p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="automation-ai" class="scroll-mt-24">
+                        <h2 class="text-2xl font-semibold tracking-tight">
+                            AI fallback &amp; agent
+                        </h2>
+                        <p class="mt-3 text-sm text-muted-foreground">
+                            Both features use the Google AI Studio keys and models
+                            configured by an administrator in
+                            <strong>Admin → Settings → AI assistant</strong>.
+                            They are off unless you switch them on.
+                        </p>
+                        <div class="mt-4 overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead
+                                    class="border-b text-xs tracking-wide text-muted-foreground uppercase"
+                                >
+                                    <tr>
+                                        <th class="py-2 pr-4 font-medium">
+                                            Feature
+                                        </th>
+                                        <th class="py-2 pr-4 font-medium">
+                                            When it answers
+                                        </th>
+                                        <th class="py-2 font-medium">Limits</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y">
+                                    <tr>
+                                        <td class="py-2 pr-4 font-medium">
+                                            AI fallback
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            WhatsApp, only after no enabled
+                                            keyword rule matched
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Daily cap 0&ndash;200 replies per
+                                            page (0 turns it off). Follows quiet
+                                            hours; the cap resets at midnight.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4 font-medium">
+                                            AI agent
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            Chats you hand to it, or inbound
+                                            messages when auto-reply is on
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Name, tone, persona and instructions
+                                            are per page; handoff keywords pass
+                                            the conversation back to a person.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 pr-4 font-medium">
+                                            Rule suggestions
+                                        </td>
+                                        <td class="py-2 pr-4">
+                                            On demand, from recent inbound
+                                            questions
+                                        </td>
+                                        <td class="py-2 text-muted-foreground">
+                                            Six requests a minute. Review every
+                                            suggestion before adding it as a
+                                            rule.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="mt-3 text-sm text-muted-foreground">
+                            The agent can use the help-centre articles when
+                            knowledge is enabled, must follow the brand voice and
+                            claims-to-avoid settings, and never sends a message
+                            to an opted-out contact. Per-customer daily limits on
+                            AI drafts apply as well; the request counter is in
+                            <strong>Settings → Usage</strong>.
+                        </p>
+                    </section>
+
+                    <section id="automation-actions" class="scroll-mt-24">
+                        <h2 class="text-2xl font-semibold tracking-tight">
+                            Post-run actions
+                        </h2>
+                        <p class="mt-3 text-sm text-muted-foreground">
+                            <strong>Settings → Automations</strong> adds three
+                            optional actions that run once for every automated
+                            reply, on every channel. They never delay the reply
+                            itself.
+                        </p>
+                        <ul class="mt-4 space-y-2 text-sm text-muted-foreground">
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >Capture the lead</span
+                                >
+                                — adds the contact to the WhatsApp CRM and opens
+                                a deal titled “New lead from …”, tagged with the
+                                channel that started it.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >Email me</span
+                                >
+                                — sends a short summary to the account email with
+                                a link to the dashboard.
+                            </li>
+                            <li>
+                                <span class="font-medium text-foreground"
+                                    >Webhook</span
+                                >
+                                — POSTs the run to your URL with a 3 second
+                                timeout. Clear the URL to stop deliveries.
+                            </li>
+                        </ul>
+                        <div class="mt-4 space-y-3">
+                            <CodeBlock
+                                :code="automationWebhookPayload"
+                                language="json"
+                            />
+                        </div>
+                        <p class="mt-3 text-sm text-muted-foreground">
+                            The body is signed with
+                            <code class="text-xs"
+                                >X-Automation-Signature</code
+                            >: HMAC-SHA256 of the raw body keyed with the
+                            application key. Compare it with a timing-safe check
+                            before trusting the payload, the same way the POS
+                            webhook signature is verified.
+                        </p>
                     </section>
 
                     <section id="reference" class="scroll-mt-24">

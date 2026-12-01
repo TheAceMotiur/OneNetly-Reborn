@@ -3,95 +3,41 @@
 namespace App\Services;
 
 use App\Models\Purchase;
+use App\Services\Payments\PayPalClient;
 use RuntimeException;
 
 class PayPalCheckout
 {
-    /**
-     * The PayPal email that receives payments, when configured.
-     */
-    public function email(): ?string
-    {
-        $email = setting('paypal_email') ?: config('services.paypal.email');
-
-        return filled($email) ? trim((string) $email) : null;
-    }
+    public function __construct(private readonly PayPalClient $client) {}
 
     /**
-     * The PayPal.me username used when no PayPal email is configured.
-     */
-    public function username(): ?string
-    {
-        $username = setting('paypal_me_username') ?: config('services.paypal.me_username');
-
-        return filled($username) ? trim((string) $username) : null;
-    }
-
-    /**
-     * Determine whether checkout can send buyers to PayPal.
+     * Determine whether PayPal Business checkout is configured.
      */
     public function configured(): bool
     {
-        return $this->email() !== null || $this->username() !== null;
+        return $this->client->configured();
     }
 
     /**
-     * Build the hosted PayPal checkout URL for a pending purchase.
+     * Start the PayPal checkout that matches the purchase.
+     *
+     * A plan with a billing period becomes a PayPal subscription so renewals
+     * are charged automatically. Lifetime plans stay one-off Orders v2 orders.
+     *
+     * @return array{id: string, url: string, subscription: string|null}
      */
-    public function url(Purchase $purchase): string
+    public function checkout(Purchase $purchase): array
     {
-        $email = $this->email();
-
-        if ($email !== null) {
-            return $this->emailCheckoutUrl($purchase, $email);
+        if (! $this->configured()) {
+            throw new RuntimeException(__('PayPal Business credentials are not configured.'));
         }
 
-        $username = $this->username();
+        $purchase->loadMissing('plan');
 
-        if ($username === null) {
-            throw new RuntimeException('PayPal is not configured.');
+        if ($purchase->plan?->durationDaysFor($purchase->billing_cycle) !== null) {
+            return $this->client->createSubscription($purchase);
         }
 
-        return sprintf(
-            'https://paypal.me/%s/%s%s',
-            rawurlencode($username),
-            number_format((float) $purchase->amount, 2, '.', ''),
-            $purchase->currency,
-        );
-    }
-
-    /**
-     * The legacy PayPal checkout that pays a plain email address.
-     */
-    private function emailCheckoutUrl(Purchase $purchase, string $email): string
-    {
-        $params = [
-            'cmd' => '_xclick',
-            'business' => $email,
-            'item_name' => $this->itemName($purchase),
-            'item_number' => (string) $purchase->id,
-            'invoice' => (string) $purchase->id,
-            'amount' => number_format((float) $purchase->amount, 2, '.', ''),
-            'currency_code' => $purchase->currency,
-            'no_shipping' => '1',
-            'return' => route('purchase.return', $purchase),
-            'cancel_return' => route('purchase.cancel'),
-            'notify_url' => route('webhooks.paypal'),
-        ];
-
-        return 'https://www.paypal.com/cgi-bin/webscr?'.http_build_query($params);
-    }
-
-    /**
-     * A short description of the order shown on the PayPal page.
-     */
-    private function itemName(Purchase $purchase): string
-    {
-        return sprintf(
-            '%s: %s (%s)',
-            (string) config('app.name'),
-            (string) ($purchase->plan?->name ?? 'plan'),
-            $purchase->billing_cycle === 'yearly' ? 'yearly' : 'monthly',
-        );
+        return $this->client->createOrder($purchase);
     }
 }

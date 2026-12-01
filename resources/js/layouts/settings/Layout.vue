@@ -20,6 +20,18 @@ const sidebarNavItems: NavItem[] = [
         href: editSecurity(),
     },
     {
+        title: 'Automations',
+        href: '/settings/automations',
+    },
+    {
+        title: 'Usage',
+        href: '/settings/usage',
+    },
+    {
+        title: 'Data and privacy',
+        href: '/settings/data',
+    },
+    {
         title: 'Appearance',
         href: editAppearance(),
     },

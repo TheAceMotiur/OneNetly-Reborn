@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\WhatsApp;
 
+use App\Enums\InboxChannel;
 use App\Http\Controllers\Controller;
 use App\Models\AutomationActivity;
 use App\Models\AutomationPause;
@@ -22,6 +23,7 @@ use App\Models\WhatsAppSavedReply;
 use App\Models\WhatsAppTag;
 use App\Models\WhatsAppTemplate;
 use App\Services\Ai\AiAssistant;
+use App\Services\WhatsAppEmbeddedSignup;
 use App\Services\WhatsAppSendingBudget;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -111,6 +113,12 @@ class DashboardController extends Controller
                 'reservation_updates' => $account->whatsapp_reservation_updates,
                 'webhook_url' => route('webhooks.whatsapp'),
                 'api_version' => (string) (setting('whatsapp_api_version') ?: 'v21.0'),
+                'embedded_signup' => [
+                    'available' => app(WhatsAppEmbeddedSignup::class)->isConfigured(),
+                    'app_id' => filled(setting('facebook_app_id')) ? (string) setting('facebook_app_id') : null,
+                    'config_id' => filled(setting('whatsapp_config_id')) ? (string) setting('whatsapp_config_id') : null,
+                    'version' => (string) (setting('whatsapp_api_version') ?: 'v21.0'),
+                ],
             ],
             'automations' => collect(WhatsAppAutomation::DEFAULTS)
                 ->map(function (array $definition, string $key) use ($automationRows): array {
@@ -209,6 +217,8 @@ class DashboardController extends Controller
             'conversations' => $conversationRows
                 ->map(fn (WhatsAppConversation $conversation): array => [
                     'id' => $conversation->id,
+                    'channel' => $conversation->channel ?: InboxChannel::Whatsapp->value,
+                    'handle' => $conversation->contact_handle ?: $conversation->contact_phone,
                     'phone' => $conversation->contact_phone,
                     'name' => $conversation->contact_name,
                     'status' => $conversation->status,
@@ -238,6 +248,21 @@ class DashboardController extends Controller
                         ->values()
                         ->all(),
                 ])
+                ->values()
+                ->all(),
+            'channels' => collect(InboxChannel::cases())
+                ->map(function (InboxChannel $channel) use ($profile, $conversationRows): array {
+                    $rows = $conversationRows->where('channel', $channel->value);
+
+                    return [
+                        'value' => $channel->value,
+                        'label' => $channel->label(),
+                        'handle_label' => $channel->handleLabel(),
+                        'available' => $channel->availableFor($profile->user),
+                        'conversations' => $rows->count(),
+                        'unread' => (int) $rows->sum('unread_count'),
+                    ];
+                })
                 ->values()
                 ->all(),
             'templates' => $templates
@@ -330,6 +355,8 @@ class DashboardController extends Controller
             'messages' => $messages
                 ->map(fn (WhatsAppMessage $message): array => [
                     'id' => $message->id,
+                    'channel' => $message->channel ?: InboxChannel::Whatsapp->value,
+                    'handle' => $message->contact_handle ?: $message->contact_phone,
                     'phone' => $message->contact_phone,
                     'name' => $message->contact_name,
                     'direction' => $message->direction,

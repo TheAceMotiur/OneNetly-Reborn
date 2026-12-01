@@ -32,16 +32,20 @@ test('an expired coupon is rejected on the pricing page', function () {
 });
 
 test('a coupon reduces the paypal amount and is recorded on the purchase', function () {
-    config()->set('services.paypal.me_username', 'owner');
-    config()->set('services.paypal.email', null);
+    fakePayPalBusinessCheckout();
 
     $user = User::factory()->create();
-    $plan = Plan::factory()->create(['price' => '7.99', 'currency' => 'USD']);
+    $plan = Plan::factory()->create([
+        'price' => '7.99',
+        'currency' => 'USD',
+        'plan_type' => 'premium',
+        'duration_days' => 30,
+    ]);
     $coupon = PlanCoupon::factory()->create(['code' => 'SAVE20', 'value' => '20']);
 
     $this->actingAs($user)
         ->post(route('purchase.store'), ['plan_id' => $plan->id, 'code' => 'save20'])
-        ->assertRedirect('https://paypal.me/owner/6.39USD');
+        ->assertRedirect('https://www.sandbox.paypal.com/billing/subscriptions/I-SUB1');
 
     $purchase = Purchase::sole();
 
@@ -53,8 +57,7 @@ test('a coupon reduces the paypal amount and is recorded on the purchase', funct
 });
 
 test('a yearly purchase charges the yearly price', function () {
-    config()->set('services.paypal.me_username', 'owner');
-    config()->set('services.paypal.email', null);
+    fakePayPalBusinessCheckout();
 
     $user = User::factory()->create();
     $plan = Plan::factory()->create([
@@ -65,7 +68,7 @@ test('a yearly purchase charges the yearly price', function () {
 
     $this->actingAs($user)
         ->post(route('purchase.store'), ['plan_id' => $plan->id, 'cycle' => 'yearly'])
-        ->assertRedirect('https://paypal.me/owner/79.99USD');
+        ->assertRedirect('https://www.sandbox.paypal.com/billing/subscriptions/I-SUB1');
 
     expect(Purchase::sole()->billing_cycle)->toBe('yearly')
         ->and($plan->durationDaysFor('yearly'))->toBe(360);

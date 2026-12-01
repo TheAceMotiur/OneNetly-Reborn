@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Download, Mail } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import SocialIcon from '@/components/SocialIcon.vue';
 import { linkIcon } from '@/lib/link-icons';
 
@@ -27,6 +27,7 @@ type PublicLink = {
     title: string;
     url: string;
     icon: string;
+    is_featured: boolean;
 };
 
 type PublicBlock = {
@@ -34,6 +35,7 @@ type PublicBlock = {
     type: string;
     content: string | null;
     media_url: string | null;
+    ends_at: string | null;
     embed_url: string | null;
 };
 
@@ -61,6 +63,43 @@ const props = defineProps<{
     blocks: PublicBlock[];
     socials: PublicSocial[];
 }>();
+
+const now = ref(Date.now());
+let clock: ReturnType<typeof setInterval> | null = null;
+
+onMounted(() => {
+    if (props.blocks.some((block) => block.type === 'countdown')) {
+        clock = setInterval(() => {
+            now.value = Date.now();
+        }, 1000);
+    }
+});
+
+onUnmounted(() => {
+    if (clock !== null) {
+        clearInterval(clock);
+    }
+});
+
+function countdownLabel(endsAt: string | null): string {
+    if (!endsAt) {
+        return '';
+    }
+
+    const remaining = new Date(endsAt).getTime() - now.value;
+
+    if (remaining <= 0) {
+        return 'It is time!';
+    }
+
+    const total = Math.floor(remaining / 1000);
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor((total % 86400) / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+
+    return `${days}d ${hours}h ${minutes}m ${seconds}s`;
+}
 
 const subscriberForm = useForm({ email: '' });
 
@@ -299,6 +338,21 @@ function sendMessage(): void {
                         class="w-full rounded-xl border object-cover"
                         loading="lazy"
                     />
+                    <section
+                        v-else-if="block.type === 'countdown'"
+                        :class="[template.button]"
+                        class="rounded-xl p-5 text-center shadow-sm"
+                    >
+                        <p
+                            :class="[template.muted]"
+                            class="text-[10px] font-semibold tracking-[0.2em] uppercase"
+                        >
+                            {{ block.content }}
+                        </p>
+                        <p class="mt-2 text-2xl font-semibold tabular-nums">
+                            {{ countdownLabel(block.ends_at) }}
+                        </p>
+                    </section>
                     <div
                         v-else-if="block.type === 'video' && block.embed_url"
                         class="aspect-video w-full overflow-hidden rounded-xl border"
@@ -476,7 +530,12 @@ function sendMessage(): void {
                     v-for="link in props.links"
                     :key="link.id"
                     :href="link.url"
-                    :class="[template.button]"
+                    :class="[
+                        template.button,
+                        link.is_featured
+                            ? 'ring-2 ring-primary/60 shadow-md'
+                            : '',
+                    ]"
                     class="group flex w-full items-center gap-3 rounded-xl px-5 py-4 text-sm font-medium shadow-sm transition hover:-translate-y-0.5"
                 >
                     <component

@@ -39,6 +39,11 @@ class StoreLinkRequest extends FormRequest
             'url' => ['required', 'string', 'max:2048', 'url:http,https'],
             'icon' => ['nullable', 'string', Rule::in(Link::ICONS)],
             'is_active' => ['sometimes', 'boolean'],
+            'is_featured' => ['sometimes', 'boolean'],
+            'click_limit' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'utm_source' => ['nullable', 'string', 'max:255'],
+            'utm_medium' => ['nullable', 'string', 'max:255'],
+            'utm_campaign' => ['nullable', 'string', 'max:255'],
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
         ];

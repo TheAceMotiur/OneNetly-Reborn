@@ -14,6 +14,7 @@ type Block = {
     type: string;
     content: string | null;
     media_url: string | null;
+    ends_at: string | null;
     embed_url: string | null;
     is_active: boolean;
 };
@@ -56,15 +57,17 @@ const form = reactive({
     type: 'heading',
     content: '',
     media_url: '',
+    ends_at: '',
 });
 
 const errors = ref<Record<string, string>>({});
 const saving = ref(false);
 
 const needsContent = computed(() =>
-    ['heading', 'text'].includes(form.type),
+    ['heading', 'text', 'countdown'].includes(form.type),
 );
 const needsMedia = computed(() => ['image', 'video'].includes(form.type));
+const needsEndsAt = computed(() => form.type === 'countdown');
 
 function addBlock(): void {
     router.post(
@@ -73,6 +76,7 @@ function addBlock(): void {
             type: form.type,
             content: needsContent.value ? form.content : null,
             media_url: needsMedia.value ? form.media_url : null,
+            ends_at: needsEndsAt.value && form.ends_at ? form.ends_at : null,
             is_active: true,
         },
         {
@@ -90,6 +94,7 @@ function addBlock(): void {
                 errors.value = {};
                 form.content = '';
                 form.media_url = '';
+                form.ends_at = '';
             },
         },
     );
@@ -102,6 +107,7 @@ function toggleBlock(block: Block): void {
             type: block.type,
             content: block.content,
             media_url: block.media_url,
+            ends_at: block.ends_at,
             is_active: !block.is_active,
         },
         { preserveScroll: true },
@@ -217,6 +223,21 @@ const appName = computed(() => String(usePage().props.name ?? ''));
                         <InputError :message="errors.content" />
                     </div>
 
+                    <div v-if="needsEndsAt" class="grid gap-2 sm:col-span-2">
+                        <Label for="block-ends-at">Countdown ends</Label>
+                        <input
+                            id="block-ends-at"
+                            v-model="form.ends_at"
+                            type="datetime-local"
+                            class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring"
+                        />
+                        <p class="text-xs text-muted-foreground">
+                            The label above is shown with a live countdown until
+                            this moment.
+                        </p>
+                        <InputError :message="errors.ends_at" />
+                    </div>
+
                     <div v-if="needsMedia" class="grid gap-2 sm:col-span-2">
                         <Label for="block-media">
                             {{ form.type === 'image' ? 'Image URL' : 'Video URL' }}
@@ -302,6 +323,12 @@ const appName = computed(() => String(usePage().props.name ?? ''));
                     </p>
                     <p v-else-if="block.type === 'subscribe'" class="text-sm text-muted-foreground">
                         Email signup — visitors join your subscriber list
+                    </p>
+                    <p v-else-if="block.type === 'countdown'" class="text-sm text-muted-foreground">
+                        Countdown — {{ block.content }}
+                        <span v-if="block.ends_at">
+                            ends {{ new Date(block.ends_at).toLocaleString() }}</span
+                        >
                     </p>
                     <div v-else class="space-y-1">
                         <p class="truncate text-sm text-muted-foreground">

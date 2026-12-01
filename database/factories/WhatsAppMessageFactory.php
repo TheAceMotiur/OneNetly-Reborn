@@ -20,7 +20,9 @@ class WhatsAppMessageFactory extends Factory
     {
         return [
             'profile_id' => Profile::factory(),
-            'contact_phone' => fake()->numerify('1555######'),
+            'contact_phone' => $handle = fake()->numerify('1555######'),
+            'channel' => 'whatsapp',
+            'contact_handle' => $handle,
             'contact_name' => fake()->name(),
             'direction' => 'outbound',
             'message_type' => 'text',

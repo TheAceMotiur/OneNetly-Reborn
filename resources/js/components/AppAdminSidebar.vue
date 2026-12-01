@@ -86,13 +86,28 @@ const revenueNavItems = computed<NavItem[]>(() => [
     },
 ]);
 
-const configurationNavItems: NavItem[] = [
+const settingsGroups = computed<{ key: string; label: string }[]>(() => {
+    return (
+        (page.props.adminSettingsGroups as
+            | { key: string; label: string }[]
+            | undefined) ?? []
+    );
+});
+
+const configurationNavItems = computed<NavItem[]>(() => [
     {
         title: 'Settings',
         href: adminSettingsEdit(),
         icon: Settings,
+        children: settingsGroups.value.map((group) => ({
+            title: group.label,
+            href:
+                group.key === 'general'
+                    ? '/admin/settings'
+                    : `/admin/settings/${group.key}`,
+        })),
     },
-];
+]);
 
 const accountNavItems: NavItem[] = [
     {

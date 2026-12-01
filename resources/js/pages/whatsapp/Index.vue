@@ -21,6 +21,7 @@ import {
 import { computed, reactive, ref } from 'vue';
 import AiAssist from '@/components/AiAssist.vue';
 import CampaignVariants from '@/components/whatsapp/CampaignVariants.vue';
+import EmbeddedSignup from '@/components/whatsapp/EmbeddedSignup.vue';
 import SendingBudget from '@/components/whatsapp/SendingBudget.vue';
 import AutomationActivityPanel from '@/components/AutomationActivityPanel.vue';
 import AutomationPauseCard from '@/components/AutomationPauseCard.vue';
@@ -42,6 +43,12 @@ type Connection = {
     reservation_updates: boolean;
     webhook_url: string;
     api_version: string;
+    embedded_signup: {
+        available: boolean;
+        app_id: string | null;
+        config_id: string | null;
+        version: string;
+    };
 };
 
 type Automation = {
@@ -82,6 +89,8 @@ type ConversationNote = {
 
 type Conversation = {
     id: number;
+    channel: string;
+    handle: string;
     phone: string;
     name: string | null;
     status: string;
@@ -102,6 +111,15 @@ type SavedReply = {
     id: number;
     title: string;
     body: string;
+};
+
+type InboxChannelOption = {
+    value: string;
+    label: string;
+    handle_label: string;
+    available: boolean;
+    conversations: number;
+    unread: number;
 };
 
 type MessageTemplate = {
@@ -169,6 +187,8 @@ type Contact = {
 
 type Message = {
     id: number;
+    channel: string;
+    handle: string;
     phone: string;
     name: string | null;
     direction: string;
@@ -214,6 +234,7 @@ const props = defineProps<{
     contacts: Contact[];
     messages: Message[];
     conversations: Conversation[];
+    channels: InboxChannelOption[];
     team: { id: number; name: string }[];
     tags: Tag[];
     savedReplies: SavedReply[];
@@ -756,46 +777,61 @@ function deleteContact(contact: Contact): void {
     router.delete(path(`/contacts/${contact.id}`), { preserveScroll: true });
 }
 
-const conversationsByPhone = computed(() => {
+function threadKey(channel: string, handle: string): string {
+    return `${channel}:${handle}`;
+}
+
+const conversationsByKey = computed(() => {
     const map = new Map<string, Conversation>();
 
     props.conversations.forEach((conversation) =>
-        map.set(conversation.phone, conversation),
+        map.set(threadKey(conversation.channel, conversation.handle), conversation),
     );
 
     return map;
 });
 
+type Thread = {
+    key: string;
+    channel: string;
+    handle: string;
+    phone: string;
+    name: string | null;
+    messages: Message[];
+    conversation: Conversation | null;
+};
+
 const threads = computed(() => {
-    const grouped = new Map<
-        string,
-        {
-            phone: string;
-            name: string | null;
-            messages: Message[];
-            conversation: Conversation | null;
-        }
-    >();
+    const grouped = new Map<string, Thread>();
 
     [...props.messages].reverse().forEach((message) => {
-        const thread = grouped.get(message.phone) ?? {
+        const key = threadKey(message.channel, message.handle);
+        const thread = grouped.get(key) ?? {
+            key,
+            channel: message.channel,
+            handle: message.handle,
             phone: message.phone,
             name: message.name,
             messages: [],
-            conversation: conversationsByPhone.value.get(message.phone) ?? null,
+            conversation: conversationsByKey.value.get(key) ?? null,
         };
 
         thread.messages.push(message);
         thread.name = thread.name ?? message.name;
-        grouped.set(message.phone, thread);
+        grouped.set(key, thread);
     });
 
     props.conversations.forEach((conversation) => {
-        if (grouped.has(conversation.phone)) {
+        const key = threadKey(conversation.channel, conversation.handle);
+
+        if (grouped.has(key)) {
             return;
         }
 
-        grouped.set(conversation.phone, {
+        grouped.set(key, {
+            key,
+            channel: conversation.channel,
+            handle: conversation.handle,
             phone: conversation.phone,
             name: conversation.name,
             messages: [],
@@ -824,6 +860,7 @@ const threads = computed(() => {
 const inboxSearch = ref('');
 const inboxFilter = ref<'active' | 'archived' | 'all'>('active');
 const inboxStatus = ref('all');
+const channelFilter = ref('all');
 
 const visibleThreads = computed(() =>
     threads.value.filter((thread) => {
@@ -845,6 +882,13 @@ const visibleThreads = computed(() =>
             return false;
         }
 
+        if (
+            channelFilter.value !== 'all' &&
+            thread.channel !== channelFilter.value
+        ) {
+            return false;
+        }
+
         const query = inboxSearch.value.trim().toLowerCase();
 
         if (query === '') {
@@ -857,12 +901,11 @@ const visibleThreads = computed(() =>
     }),
 );
 
-const activePhone = ref<string | null>(threads.value[0]?.phone ?? null);
+const activeKey = ref<string | null>(threads.value[0]?.key ?? null);
 
 const activeThread = computed(
     () =>
-        threads.value.find((thread) => thread.phone === activePhone.value) ??
-        null,
+        threads.value.find((thread) => thread.key === activeKey.value) ?? null,
 );
 
 const activeConversation = computed(() => activeThread.value?.conversation ?? null);
@@ -963,20 +1006,53 @@ function retryMessage(message: Message): void {
 }
 
 const inboxForm = useForm({
-    phone: threads.value[0]?.phone ?? '',
+    channel: threads.value[0]?.channel ?? 'whatsapp',
+    phone: threads.value[0]?.handle ?? '',
     name: threads.value[0]?.name ?? '',
     body: '',
     media_url: '',
     media_type: 'image',
 });
 
-function openThread(phone: string, name: string | null): void {
-    activePhone.value = phone;
-    inboxForm.phone = phone;
+function channelName(value: string): string {
+    return (
+        props.channels.find((channel) => channel.value === value)?.label ??
+        'WhatsApp'
+    );
+}
+
+const channelLabel = computed(
+    () =>
+        props.channels.find((channel) => channel.value === inboxForm.channel)
+            ?.label ?? 'WhatsApp',
+);
+
+const handleLabel = computed(
+    () =>
+        props.channels.find((channel) => channel.value === inboxForm.channel)
+            ?.handle_label ?? 'Phone number',
+);
+
+function switchComposerChannel(): void {
+    inboxForm.phone = '';
+    inboxForm.name = '';
+    inboxForm.media_url = '';
+}
+
+function openThread(
+    channel: string,
+    handle: string,
+    name: string | null,
+): void {
+    activeKey.value = threadKey(channel, handle);
+    inboxForm.channel = channel;
+    inboxForm.phone = handle;
     inboxForm.name = name ?? '';
     inboxForm.body = '';
 
-    const conversation = conversationsByPhone.value.get(phone);
+    const conversation = conversationsByKey.value.get(
+        threadKey(channel, handle),
+    );
 
     if (conversation && conversation.unread_count > 0) {
         router.post(
@@ -997,6 +1073,7 @@ function sendMediaPrompt(): void {
     router.post(
         path('/inbox'),
         {
+            channel: inboxForm.channel,
             phone: inboxForm.phone,
             name: inboxForm.name,
             body: inboxForm.body,
@@ -1346,6 +1423,18 @@ const contactImport = reactive({ busy: false });
                     <CardTitle class="text-base"
                         >What you can automate</CardTitle
                     >
+                    <p class="text-sm text-muted-foreground">
+                        Rules, flows, quiet hours and the AI fallback run on
+                        every channel. Read the
+                        <a
+                            href="/docs#automations"
+                            class="font-medium underline underline-offset-4"
+                        >
+                            automations guide
+                        </a>
+                        for the order replies follow and the placeholders each
+                        message supports.
+                    </p>
                 </CardHeader>
                 <CardContent class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     <div class="rounded-lg border p-4">
@@ -1609,6 +1698,25 @@ const contactImport = reactive({ busy: false });
         </div>
 
         <div v-else-if="activeTab === 'automations'" class="space-y-6">
+            <div
+                class="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-3"
+            >
+                <p class="text-sm text-muted-foreground">
+                    <span class="font-medium text-foreground"
+                        >How replies are chosen:</span
+                    >
+                    opt-outs first, then the pause switch, then flows, then the
+                    highest-priority keyword rule, then AI fallback. Quiet hours
+                    hold conversational replies back until the window ends.
+                </p>
+                <a
+                    href="/docs#automations"
+                    class="shrink-0 text-sm font-medium underline underline-offset-4"
+                >
+                    Automations guide →
+                </a>
+            </div>
+
             <AutomationPauseCard
                 platform="whatsapp"
                 :paused="props.paused"
@@ -2355,6 +2463,37 @@ const contactImport = reactive({ busy: false });
             <Card>
                 <CardHeader class="space-y-2">
                     <CardTitle class="text-base">Conversations</CardTitle>
+                    <div class="flex flex-wrap gap-1">
+                        <button
+                            type="button"
+                            class="rounded-full border px-2 py-0.5 text-[11px] transition"
+                            :class="
+                                channelFilter === 'all'
+                                    ? 'border-primary/50 bg-primary/10 text-primary'
+                                    : 'text-muted-foreground hover:bg-muted'
+                            "
+                            @click="channelFilter = 'all'"
+                        >
+                            All channels
+                        </button>
+                        <button
+                            v-for="channel in props.channels"
+                            :key="channel.value"
+                            type="button"
+                            class="rounded-full border px-2 py-0.5 text-[11px] transition"
+                            :class="
+                                channelFilter === channel.value
+                                    ? 'border-primary/50 bg-primary/10 text-primary'
+                                    : 'text-muted-foreground hover:bg-muted'
+                            "
+                            @click="channelFilter = channel.value"
+                        >
+                            {{ channel.label }}
+                            <span v-if="channel.unread > 0">
+                                · {{ channel.unread }}
+                            </span>
+                        </button>
+                    </div>
                     <div class="grid gap-2">
                         <Input
                             v-model="inboxSearch"
@@ -2390,15 +2529,17 @@ const contactImport = reactive({ busy: false });
                     </p>
                     <button
                         v-for="thread in visibleThreads"
-                        :key="thread.phone"
+                        :key="thread.key"
                         type="button"
                         class="w-full rounded-lg border p-3 text-left transition hover:bg-muted/50"
                         :class="
-                            activePhone === thread.phone
+                            activeKey === thread.key
                                 ? 'border-primary/50 bg-muted/50'
                                 : ''
                         "
-                        @click="openThread(thread.phone, thread.name)"
+                        @click="
+                            openThread(thread.channel, thread.handle, thread.name)
+                        "
                     >
                         <div class="flex items-start justify-between gap-2">
                             <p class="truncate text-sm font-medium">
@@ -2418,6 +2559,11 @@ const contactImport = reactive({ busy: false });
                             }}
                         </p>
                         <div class="mt-1 flex flex-wrap items-center gap-1">
+                            <span
+                                class="rounded-full border border-border bg-muted/50 px-1.5 py-0.5 text-[10px] font-medium"
+                            >
+                                {{ channelName(thread.channel) }}
+                            </span>
                             <span
                                 v-if="thread.conversation"
                                 class="rounded-full border px-1.5 py-0.5 text-[10px] font-medium"
@@ -2471,8 +2617,8 @@ const contactImport = reactive({ busy: false });
                                 }}
                             </CardTitle>
                             <p class="text-sm text-muted-foreground">
-                                Free-form replies work within 24 hours of the
-                                customer's last message.
+                                {{ channelLabel }} · free-form replies work
+                                within 24 hours of the customer's last message.
                             </p>
                         </div>
                         <div
@@ -2663,6 +2809,7 @@ const contactImport = reactive({ busy: false });
                                     </button>
                                     <button
                                         v-if="
+                                            message.channel === 'whatsapp' &&
                                             message.direction === 'outbound' &&
                                             message.status === 'failed'
                                         "
@@ -2703,13 +2850,41 @@ const contactImport = reactive({ busy: false });
                     </div>
 
                     <form class="space-y-3" @submit.prevent="sendReply">
-                        <div class="grid gap-3 sm:grid-cols-2">
+                        <div class="grid gap-3 sm:grid-cols-3">
                             <div class="grid gap-2">
-                                <Label for="inbox-phone">Phone number</Label>
+                                <Label for="inbox-channel">Channel</Label>
+                                <select
+                                    id="inbox-channel"
+                                    v-model="inboxForm.channel"
+                                    class="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm"
+                                    @change="switchComposerChannel"
+                                >
+                                    <option
+                                        v-for="channel in props.channels"
+                                        :key="channel.value"
+                                        :value="channel.value"
+                                        :disabled="!channel.available"
+                                    >
+                                        {{ channel.label }}
+                                        {{ channel.available ? '' : '(not connected)' }}
+                                    </option>
+                                </select>
+                                <InputError
+                                    :message="inboxForm.errors.channel"
+                                />
+                            </div>
+                            <div class="grid gap-2">
+                                <Label for="inbox-phone">
+                                    {{ handleLabel }}
+                                </Label>
                                 <Input
                                     id="inbox-phone"
                                     v-model="inboxForm.phone"
-                                    placeholder="15551234567"
+                                    :placeholder="
+                                        inboxForm.channel === 'whatsapp'
+                                            ? '15551234567'
+                                            : 'Customer ID'
+                                    "
                                     required
                                 />
                                 <InputError :message="inboxForm.errors.phone" />
@@ -2747,7 +2922,12 @@ const contactImport = reactive({ busy: false });
                         </div>
 
                         <div class="flex flex-wrap gap-2">
-                        <Button type="button" variant="outline" @click="sendMediaPrompt">
+                        <Button
+                            v-if="inboxForm.channel === 'whatsapp'"
+                            type="button"
+                            variant="outline"
+                            @click="sendMediaPrompt"
+                        >
                             <Plus class="size-4" />
                             Attach media
                         </Button>
@@ -3318,12 +3498,31 @@ const contactImport = reactive({ busy: false });
             v-else-if="activeTab === 'settings'"
             class="grid items-start gap-6 lg:grid-cols-[1.4fr_1fr]"
         >
+            <EmbeddedSignup
+                v-if="props.connection.embedded_signup.available"
+                class="lg:col-span-2"
+                :app-id="props.connection.embedded_signup.app_id"
+                :config-id="props.connection.embedded_signup.config_id"
+                :version="props.connection.embedded_signup.version"
+                :connected="
+                    props.connection.has_token &&
+                    Boolean(props.connection.phone_number_id)
+                "
+                :number="props.connection.display_number"
+            />
+
             <SendingBudget class="lg:col-span-2" :limit="props.budget.limit" />
             <Card>
                 <CardHeader>
                     <CardTitle class="text-base">WhatsApp Cloud API</CardTitle>
                     <p class="text-sm text-muted-foreground">
                         Credentials are stored encrypted on your account.
+                        <a
+                            href="/docs#whatsapp-setup"
+                            class="font-medium text-foreground underline underline-offset-4"
+                        >
+                            How to get them from Meta →
+                        </a>
                     </p>
                 </CardHeader>
                 <CardContent>
@@ -3414,7 +3613,15 @@ const contactImport = reactive({ busy: false });
                             />
                             <p class="text-sm text-muted-foreground">
                                 Stored encrypted. Create a permanent token in
-                                Meta Business Settings → WhatsApp → API setup.
+                                Meta Business Settings → WhatsApp → API setup,
+                                following the
+                                <a
+                                    href="/docs#whatsapp-setup"
+                                    class="font-medium text-foreground underline underline-offset-4"
+                                >
+                                    step-by-step setup guide
+                                </a>
+                                .
                             </p>
                             <InputError
                                 :message="settingsForm.errors.access_token"

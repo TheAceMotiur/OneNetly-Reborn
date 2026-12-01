@@ -1,7 +1,10 @@
 <?php
 
+use App\Http\Controllers\Settings\AutomationController;
+use App\Http\Controllers\Settings\DataController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
+use App\Http\Controllers\Settings\UsageController;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Support\Facades\Route;
 
@@ -24,6 +27,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('user-password.update');
 
     Route::inertia('settings/appearance', 'settings/Appearance')->name('appearance.edit');
+
+    Route::get('settings/automations', [AutomationController::class, 'edit'])->name('automations.edit');
+    Route::put('settings/automations', [AutomationController::class, 'update'])->name('automations.update');
+
+    Route::get('settings/data', [DataController::class, 'edit'])->name('data.edit');
+    Route::get('settings/data/export', [DataController::class, 'export'])->name('data.export');
+    Route::delete('settings/data', [DataController::class, 'destroy'])->name('data.destroy');
+
+    Route::get('settings/usage', [UsageController::class, 'edit'])->name('usage.edit');
 });
 
 Route::get('.well-known/passkey-endpoints', function () {

@@ -13,12 +13,13 @@ use Illuminate\Support\Carbon;
  * @property string $type
  * @property string|null $content
  * @property string|null $media_url
+ * @property Carbon|null $ends_at
  * @property int $position
  * @property bool $is_active
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['type', 'content', 'media_url', 'position', 'is_active'])]
+#[Fillable(['type', 'content', 'media_url', 'ends_at', 'position', 'is_active'])]
 class ProfileBlock extends Model
 {
     public const TYPE_HEADING = 'heading';
@@ -35,6 +36,8 @@ class ProfileBlock extends Model
 
     public const TYPE_SUBSCRIBE = 'subscribe';
 
+    public const TYPE_COUNTDOWN = 'countdown';
+
     /**
      * The block types a page can contain.
      *
@@ -48,6 +51,7 @@ class ProfileBlock extends Model
         self::TYPE_DIVIDER => 'Divider',
         self::TYPE_CONTACT => 'Contact form',
         self::TYPE_SUBSCRIBE => 'Email signup',
+        self::TYPE_COUNTDOWN => 'Countdown',
     ];
 
     /**
@@ -114,6 +118,7 @@ class ProfileBlock extends Model
         return [
             'position' => 'integer',
             'is_active' => 'boolean',
+            'ends_at' => 'datetime',
         ];
     }
 }

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -41,6 +42,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property bool $email_marketing_enabled
  * @property string|null $email_reply_to
  * @property string|null $email_footer
+ * @property bool $email_double_opt_in
  * @property bool $instagram_enabled
  * @property string|null $instagram_username
  * @property string|null $instagram_account_id
@@ -62,6 +64,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $remember_token
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property Carbon|null $deleted_at
  */
 #[Fillable([
     'name', 'email', 'password', 'locale', 'terms_accepted_at', 'trial_used_at',
@@ -70,7 +73,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
     'whatsapp_reservation_updates',
     'whatsapp_daily_limit',
     'facebook_enabled', 'facebook_page_name', 'facebook_page_id', 'facebook_page_access_token',
-    'email_marketing_enabled', 'email_reply_to', 'email_footer',
+    'email_marketing_enabled', 'email_reply_to', 'email_footer', 'email_double_opt_in',
     'instagram_enabled', 'instagram_username', 'instagram_account_id', 'instagram_access_token',
     'twitter_enabled', 'twitter_username', 'twitter_user_id', 'twitter_access_token',
     'twitter_refresh_token', 'twitter_token_expires_at',
@@ -83,7 +86,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+    use HasFactory, Notifiable, PasskeyAuthenticatable, SoftDeletes, TwoFactorAuthenticatable;
 
     /**
      * Get the public biolink belonging to the user.
@@ -404,6 +407,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'facebook_enabled' => 'boolean',
             'facebook_page_access_token' => 'encrypted',
             'email_marketing_enabled' => 'boolean',
+            'email_double_opt_in' => 'boolean',
             'instagram_enabled' => 'boolean',
             'instagram_access_token' => 'encrypted',
             'twitter_enabled' => 'boolean',

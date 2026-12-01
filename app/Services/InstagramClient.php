@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Enums\InboxChannel;
 use App\Models\InstagramMessage;
 use App\Models\Profile;
 use App\Models\User;
+use App\Services\Inbox\UnifiedInbox;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Throwable;
@@ -43,10 +45,31 @@ class InstagramClient
             'status' => 'queued',
         ]);
 
-        return $this->deliver($account, $message, $this->baseUrl().'/'.rawurlencode((string) $account->instagram_account_id).'/messages', [
+        $sent = $this->deliver($account, $message, $this->baseUrl().'/'.rawurlencode((string) $account->instagram_account_id).'/messages', [
             'recipient' => ['id' => $igsid],
             'message' => ['text' => $body],
         ]);
+
+        $this->mirror($profile, $igsid, $body, $contactName, $sent);
+
+        return $sent;
+    }
+
+    /**
+     * Copy a direct message into the shared cross-channel inbox.
+     */
+    public function mirror(Profile $profile, string $igsid, string $body, ?string $contactName, InstagramMessage $message): void
+    {
+        app(UnifiedInbox::class)->outbound(
+            $profile,
+            InboxChannel::Instagram,
+            $igsid,
+            $contactName,
+            $body,
+            $message->status,
+            $message->error,
+            $message->external_id,
+        );
     }
 
     /**
@@ -152,6 +175,17 @@ class InstagramClient
      */
     private function deliver(User $account, InstagramMessage $message, string $url, array $payload): InstagramMessage
     {
+        $meter = app(UsageMeter::class);
+
+        if (! $meter->allows($account, 'instagram_message')) {
+            $message->update([
+                'status' => 'failed',
+                'error' => __('Monthly Instagram message limit reached. Upgrade your plan to keep sending.'),
+            ]);
+
+            return $message->refresh();
+        }
+
         try {
             $response = Http::withToken((string) $account->instagram_access_token)
                 ->acceptJson()
@@ -164,6 +198,8 @@ class InstagramClient
                     'external_id' => $response->json('message_id') ?? $response->json('id'),
                     'meta' => $response->json(),
                 ]);
+
+                $meter->record($account, 'instagram_message');
             } else {
                 $message->update([
                     'status' => 'failed',

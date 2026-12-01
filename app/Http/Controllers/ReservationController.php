@@ -40,6 +40,7 @@ class ReservationController extends Controller
                 'date' => $reservation->reservation_date->toDateString(),
                 'date_label' => $reservation->reservation_date->format('D, j M Y'),
                 'time' => $reservation->reservation_time,
+                'table_number' => $reservation->table_number,
                 'notes' => $reservation->notes,
                 'status' => $reservation->status,
                 'status_label' => $reservation->statusLabel(),
@@ -86,11 +87,15 @@ class ReservationController extends Controller
 
         $data = $request->validate([
             'status' => ['required', 'string', Rule::in(array_keys(Reservation::STATUSES))],
+            'table_number' => ['nullable', 'string', 'max:20'],
         ]);
 
         $previous = $reservation->status;
 
-        $reservation->update(['status' => $data['status']]);
+        $reservation->update([
+            'status' => $data['status'],
+            'table_number' => $data['table_number'] ?? null,
+        ]);
 
         app(AuditLogger::class)->log(
             $profile,

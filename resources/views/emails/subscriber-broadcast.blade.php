@@ -15,8 +15,12 @@
     </p>
 
     <div style="font-size: 15px; line-height: 26px; color: #3f3f46;">
-        {!! nl2br(e($body)) !!}
+        {!! $bodyHtml !!}
     </div>
+
+    @if (filled($openPixelUrl ?? null))
+        <img src="{{ $openPixelUrl }}" width="1" height="1" alt="" style="display: block; width: 1px; height: 1px; border: 0;" />
+    @endif
 
     @if (trim($footer ?? '') !== '')
         <div style="margin: 24px 0 0; padding-top: 16px; border-top: 1px solid #e4e4e7; font-size: 12px; line-height: 20px; color: #a1a1aa;">

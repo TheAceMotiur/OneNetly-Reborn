@@ -72,11 +72,14 @@ use Illuminate\Support\Str;
     'is_published', 'show_contact_form', 'menu_ordering_enabled', 'accepting_orders',
     'sms_notifications_enabled', 'loyalty_enabled', 'reservation_slot_capacity',
     'reservation_max_party', 'reservation_auto_confirm', 'reservation_reminder_hours',
+    'reservation_min_notice_hours', 'reservation_max_days_ahead',
+    'reservation_slot_interval_minutes', 'reservation_blackout_dates',
     'delivery_enabled', 'delivery_fee_cents', 'min_order_cents', 'tax_rate', 'service_rate',
     'opening_hours', 'timezone', 'menu_currency', 'pos_webhook_url', 'pos_webhook_secret',
     'automation_quiet_hours_enabled', 'automation_quiet_start', 'automation_quiet_end',
     'ai_fallback_enabled', 'ai_fallback_daily_cap',
     'facebook_automations_paused', 'instagram_automations_paused', 'twitter_automations_paused', 'whatsapp_automations_paused',
+    'automation_lead_capture', 'automation_notify_email', 'automation_webhook_url',
 ])]
 #[Hidden(['access_password'])]
 class Profile extends Model
@@ -587,6 +590,16 @@ class Profile extends Model
     }
 
     /**
+     * The drip sequences for this page.
+     *
+     * @return HasMany<EmailSequence, $this>
+     */
+    public function emailSequences(): HasMany
+    {
+        return $this->hasMany(EmailSequence::class)->latest('id');
+    }
+
+    /**
      * The Instagram automations configured for this page.
      *
      * @return HasMany<InstagramAutomation, $this>
@@ -969,6 +982,10 @@ class Profile extends Model
             'reservation_max_party' => 'integer',
             'reservation_auto_confirm' => 'boolean',
             'reservation_reminder_hours' => 'integer',
+            'reservation_min_notice_hours' => 'integer',
+            'reservation_max_days_ahead' => 'integer',
+            'reservation_slot_interval_minutes' => 'integer',
+            'reservation_blackout_dates' => 'array',
             'custom_domain_verified_at' => 'datetime',
             'delivery_enabled' => 'boolean',
             'delivery_fee_cents' => 'integer',
@@ -983,6 +1000,8 @@ class Profile extends Model
             'instagram_automations_paused' => 'boolean',
             'twitter_automations_paused' => 'boolean',
             'whatsapp_automations_paused' => 'boolean',
+            'automation_lead_capture' => 'boolean',
+            'automation_notify_email' => 'boolean',
         ];
     }
 }

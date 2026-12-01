@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property int $party_size
  * @property Carbon $reservation_date
  * @property string $reservation_time
+ * @property string|null $table_number
  * @property string|null $notes
  * @property string $status
  * @property Carbon|null $reminder_sent_at
@@ -26,7 +27,7 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable([
     'profile_id', 'name', 'phone', 'email', 'party_size',
-    'reservation_date', 'reservation_time', 'notes', 'status', 'reminder_sent_at',
+    'reservation_date', 'reservation_time', 'table_number', 'notes', 'status', 'reminder_sent_at',
 ])]
 class Reservation extends Model
 {

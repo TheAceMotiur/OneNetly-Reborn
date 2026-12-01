@@ -24,6 +24,7 @@ type Reservation = {
     date: string;
     date_label: string;
     time: string;
+    table_number: string | null;
     notes: string | null;
     status: string;
     status_label: string;
@@ -67,6 +68,25 @@ function updateStatus(reservation: Reservation, status: string): void {
     router.patch(
         `${base.value}/reservations/${reservation.id}`,
         { status },
+        {
+            preserveScroll: true,
+            onStart: () => {
+                updatingId.value = reservation.id;
+            },
+            onFinish: () => {
+                updatingId.value = null;
+            },
+        },
+    );
+}
+
+function assignTable(reservation: Reservation, value: string): void {
+    router.patch(
+        `${base.value}/reservations/${reservation.id}`,
+        {
+            status: reservation.status,
+            table_number: value.trim() === '' ? null : value.trim(),
+        },
         {
             preserveScroll: true,
             onStart: () => {
@@ -233,6 +253,25 @@ function switchRestaurant(event: Event): void {
                                     {{ reservation.email }}
                                 </a>
                             </div>
+                            <label
+                                class="flex items-center gap-2 text-xs text-muted-foreground"
+                            >
+                                Table
+                                <input
+                                    :value="reservation.table_number ?? ''"
+                                    maxlength="20"
+                                    placeholder="e.g. 12"
+                                    class="h-7 w-20 rounded-md border border-input bg-transparent px-2 text-xs outline-none focus-visible:border-ring"
+                                    :disabled="updatingId === reservation.id"
+                                    @change="
+                                        assignTable(
+                                            reservation,
+                                            ($event.target as HTMLInputElement)
+                                                .value,
+                                        )
+                                    "
+                                />
+                            </label>
                             <p
                                 v-if="reservation.notes"
                                 class="rounded-md bg-muted/40 px-2 py-1 text-xs text-muted-foreground"

@@ -1,13 +1,16 @@
 <?php
 
 use App\Enums\PurchaseStatus;
+use App\Models\AutomationActivity;
 use App\Models\InstagramAutomation;
 use App\Models\InstagramMessage;
 use App\Models\Plan;
 use App\Models\Profile;
 use App\Models\Purchase;
 use App\Models\User;
+use App\Services\InstagramNotifier;
 use App\Services\SettingsService;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
@@ -441,4 +444,172 @@ test('owners can update automations and manage keyword replies', function () {
         ->assertRedirect();
 
     expect(InstagramAutomation::query()->whereKey($rule?->id)->exists())->toBeFalse();
+});
+
+test('instagram keyword rules respect priority, match mode and cooldown', function () {
+    Http::fake([
+        'graph.facebook.com/*' => Http::response(['message_id' => 'm_rule']),
+    ]);
+
+    $profile = instagramProfile();
+
+    $profile->instagramAutomations()->create([
+        'key' => 'keyword',
+        'name' => 'General',
+        'keywords' => 'menu',
+        'message' => 'General menu.',
+        'match_mode' => 'contains',
+        'priority' => 0,
+        'is_enabled' => true,
+    ]);
+
+    $profile->instagramAutomations()->create([
+        'key' => 'keyword',
+        'name' => 'Lunch',
+        'keywords' => 'menu',
+        'message' => 'Lunch menu.',
+        'match_mode' => 'contains',
+        'priority' => 10,
+        'cooldown_minutes' => 30,
+        'is_enabled' => true,
+    ]);
+
+    $notifier = app(InstagramNotifier::class);
+
+    expect($notifier->keywordReply($profile, 'igsid-rule', 'Send the menu please'))->toBeTrue();
+
+    Http::assertSent(fn ($request) => str_contains((string) $request['message']['text'], 'Lunch menu.'));
+
+    expect($notifier->keywordReply($profile, 'igsid-rule', 'menu again'))->toBeTrue();
+
+    Http::assertSentCount(1);
+
+    $skipped = AutomationActivity::query()
+        ->where('tool', 'instagram')
+        ->where('automation_key', 'keyword')
+        ->where('status', AutomationActivity::STATUS_SKIPPED)
+        ->first();
+
+    expect($skipped)->not->toBeNull()
+        ->and($skipped?->detail)->toContain('replied recently');
+});
+
+test('instagram exact keyword rules only answer the exact message', function () {
+    Http::fake([
+        'graph.facebook.com/*' => Http::response(['message_id' => 'm_exact']),
+    ]);
+
+    $profile = instagramProfile();
+
+    $profile->instagramAutomations()->create([
+        'key' => 'keyword',
+        'name' => 'Exact menu',
+        'keywords' => 'menu',
+        'message' => 'Exact menu.',
+        'match_mode' => 'exact',
+        'is_enabled' => true,
+    ]);
+
+    $notifier = app(InstagramNotifier::class);
+
+    expect($notifier->keywordReply($profile, 'igsid-exact', 'Can I see the menu?'))->toBeFalse();
+    Http::assertNothingSent();
+
+    expect($notifier->keywordReply($profile, 'igsid-exact', '  Menu  '))->toBeTrue();
+    Http::assertSentCount(1);
+});
+
+test('instagram quiet hours pause keyword replies and record why', function () {
+    Http::fake();
+
+    $profile = instagramProfile([
+        'timezone' => 'UTC',
+        'automation_quiet_hours_enabled' => true,
+        'automation_quiet_start' => '22:00',
+        'automation_quiet_end' => '08:00',
+    ]);
+
+    $profile->instagramAutomations()->create([
+        'key' => 'keyword',
+        'name' => 'Menu',
+        'keywords' => 'menu',
+        'message' => 'Our menu is ready.',
+        'is_enabled' => true,
+    ]);
+
+    $this->travelTo(Carbon::parse('2026-12-01 23:00', 'UTC'));
+
+    expect(app(InstagramNotifier::class)->keywordReply($profile, 'igsid-quiet', 'menu'))->toBeTrue();
+
+    Http::assertNothingSent();
+
+    $activity = AutomationActivity::query()
+        ->where('tool', 'instagram')
+        ->where('automation_key', 'keyword')
+        ->first();
+
+    expect($activity?->status)->toBe(AutomationActivity::STATUS_SKIPPED)
+        ->and($activity?->detail)->toContain('Quiet hours');
+});
+
+test('owners can save instagram rule controls, quiet hours and preview a message', function () {
+    Http::fake();
+
+    $owner = User::factory()->withAllTools()->create();
+    $profile = instagramProfile(['user_id' => $owner->id]);
+
+    $this->actingAs($owner)
+        ->post(route('instagram.automations.keywords.store', ['restaurant' => $profile->username]), [
+            'name' => 'Lunch',
+            'keywords' => 'lunch, menu',
+            'message' => 'Our lunch menu is ready.',
+            'match_mode' => 'starts_with',
+            'priority' => 5,
+            'cooldown_minutes' => 45,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $rule = $profile->instagramAutomations()->where('key', 'keyword')->first();
+
+    expect($rule?->match_mode)->toBe('starts_with')
+        ->and($rule?->priority)->toBe(5)
+        ->and($rule?->cooldown_minutes)->toBe(45);
+
+    $this->actingAs($owner)
+        ->put(route('instagram.automations.quiet-hours.update', ['restaurant' => $profile->username]), [
+            'enabled' => true,
+            'start' => '21:30',
+            'end' => '09:00',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $profile->refresh();
+
+    expect($profile->automation_quiet_hours_enabled)->toBeTrue()
+        ->and($profile->automation_quiet_start)->toBe('21:30')
+        ->and($profile->automation_quiet_end)->toBe('09:00');
+
+    $this->actingAs($owner)
+        ->post(route('instagram.automations.test', ['restaurant' => $profile->username]), [
+            'message' => 'lunch menu please',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    Http::assertNothingSent();
+
+    expect(json_encode(session('inertia.flash_data')))->toContain('Lunch');
+
+    $this->actingAs($owner)
+        ->post(route('instagram.automations.keywords.store', ['restaurant' => $profile->username]), [
+            'name' => 'Broken',
+            'keywords' => 'menu',
+            'message' => 'Hello',
+            'match_mode' => 'fuzzy',
+            'priority' => 500,
+            'cooldown_minutes' => 5000,
+        ])
+        ->assertSessionHasErrors(['match_mode', 'priority', 'cooldown_minutes']);
 });

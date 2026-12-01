@@ -64,6 +64,7 @@ const props = defineProps<{
     coupon: CouponNotice | null;
     trialUsed: boolean;
     paypalConfigured: boolean;
+    paymentProviders: Record<string, string>;
     paymentsEnabled: boolean;
     currentPlanId: number | null;
     subscribedTools: string[];
@@ -77,13 +78,16 @@ const billingCycle = ref<Cycle>(props.cycle);
 const codeInput = ref(props.coupon?.code ?? '');
 const buying = ref<number | null>(null);
 const trialing = ref<number | null>(null);
+const provider = ref<string>(Object.keys(props.paymentProviders)[0] ?? '');
 
 const sitePlans = computed(() =>
     props.plans.filter((plan) => !plan.is_tool && !plan.is_bundle),
 );
 
 const checkoutReady = computed(
-    () => props.paymentsEnabled && props.paypalConfigured,
+    () =>
+        props.paymentsEnabled &&
+        Object.keys(props.paymentProviders).length > 0,
 );
 
 const trialAvailable = computed(() => !props.trialUsed);
@@ -157,6 +161,7 @@ function buy(plan: PricingPlan): void {
             plan_id: plan.id,
             cycle: billingCycle.value,
             code: props.coupon?.valid ? props.coupon.code : null,
+            provider: provider.value || null,
         },
         { onFinish: () => (buying.value = null) },
     );
@@ -279,12 +284,12 @@ function trialLabel(plan: PricingPlan): string {
                         }}
                     </p>
                     <p
-                        v-else-if="!props.paypalConfigured"
+                        v-else-if="!checkoutReady"
                         class="w-full max-w-xl rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
                     >
                         {{
                             t(
-                                'Checkout is not configured yet. Ask the site administrator to add the PayPal email in the admin settings.',
+                                'Checkout is not configured yet. Ask the site administrator to add PayPal, Stripe or Square credentials in the admin settings.',
                             )
                         }}
                     </p>
@@ -339,6 +344,28 @@ function trialLabel(plan: PricingPlan): string {
                     <BadgeCheck v-if="props.coupon.valid" class="size-4" />
                     {{ props.coupon.message }}
                 </p>
+            </div>
+
+            <!-- Payment method -->
+            <div
+                v-if="Object.keys(props.paymentProviders).length > 1 && checkoutReady"
+                class="mx-auto mt-6 flex max-w-xl flex-wrap items-center justify-center gap-2"
+            >
+                <span class="text-xs text-muted-foreground">{{ t('Pay with') }}</span>
+                <button
+                    v-for="(label, key) in props.paymentProviders"
+                    :key="key"
+                    type="button"
+                    class="rounded-full border px-4 py-1.5 text-sm transition"
+                    :class="
+                        provider === key
+                            ? 'border-indigo-500 bg-indigo-500/10 text-foreground'
+                            : 'text-muted-foreground hover:text-foreground'
+                    "
+                    @click="provider = key"
+                >
+                    {{ label }}
+                </button>
             </div>
 
             <!-- Plans -->

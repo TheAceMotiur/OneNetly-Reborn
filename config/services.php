@@ -28,10 +28,14 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
-    'paypal' => [
-        'email' => env('PAYPAL_EMAIL'),
-        'me_username' => env('PAYPAL_ME_USERNAME'),
-        'ipn_verify_url' => env('PAYPAL_IPN_VERIFY_URL', 'https://ipnpb.paypal.com/cgi-bin/webscr'),
+    'stripe' => [
+        'base_url' => env('STRIPE_BASE_URL', 'https://api.stripe.com'),
+    ],
+
+    'square' => [
+        'production_url' => env('SQUARE_PRODUCTION_URL', 'https://connect.squareup.com'),
+        'sandbox_url' => env('SQUARE_SANDBOX_URL', 'https://connect.squareupsandbox.com'),
+        'api_version' => env('SQUARE_API_VERSION', '2024-11-20'),
     ],
 
     'textbee' => [

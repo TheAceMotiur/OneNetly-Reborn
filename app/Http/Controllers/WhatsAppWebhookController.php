@@ -127,6 +127,8 @@ class WhatsAppWebhookController extends Controller
 
         $profile->whatsappMessages()->create([
             'contact_phone' => $from,
+            'channel' => 'whatsapp',
+            'contact_handle' => $from,
             'contact_name' => $contact->name,
             'direction' => 'inbound',
             'message_type' => $type,

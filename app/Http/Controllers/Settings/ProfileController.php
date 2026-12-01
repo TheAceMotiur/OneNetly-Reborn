@@ -5,12 +5,12 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Services\AccountEraser;
 use App\Support\Locales;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -53,21 +53,9 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
-        $hasBusinessRecords = $user->restaurants()
-            ->where(fn ($query) => $query
-                ->whereHas('orders')
-                ->orWhereHas('reservations'))
-            ->exists();
-
-        if ($hasBusinessRecords) {
-            throw ValidationException::withMessages([
-                'password' => __('This account has restaurant orders or bookings and cannot be deleted. Contact support and we will close it while keeping your records.'),
-            ]);
-        }
-
         Auth::logout();
 
-        $user->delete();
+        app(AccountEraser::class)->erase($user);
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

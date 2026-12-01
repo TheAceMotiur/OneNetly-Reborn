@@ -23,6 +23,9 @@ Route::middleware(['auth', 'verified', 'tool:instagram'])->prefix('instagram')->
     Route::patch('automations/keywords/{automation}', [AutomationController::class, 'updateKeyword'])->name('automations.keywords.update');
     Route::delete('automations/keywords/{automation}', [AutomationController::class, 'destroyKeyword'])->name('automations.keywords.destroy');
 
+    Route::post('automations/test', [AutomationController::class, 'test'])->name('automations.test');
+    Route::put('automations/quiet-hours', [AutomationController::class, 'updateQuietHours'])->name('automations.quiet-hours.update');
+
     Route::post('automations/flows', [AutomationFlowController::class, 'store'])->name('automations.flows.store');
     Route::patch('automations/flows/{flow}', [AutomationFlowController::class, 'update'])->name('automations.flows.update');
     Route::delete('automations/flows/{flow}', [AutomationFlowController::class, 'destroy'])->name('automations.flows.destroy');

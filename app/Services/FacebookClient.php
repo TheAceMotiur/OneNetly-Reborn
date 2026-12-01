@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Enums\InboxChannel;
 use App\Models\FacebookMessage;
 use App\Models\Profile;
 use App\Models\User;
+use App\Services\Inbox\UnifiedInbox;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Throwable;
@@ -43,11 +45,32 @@ class FacebookClient
             'status' => 'queued',
         ]);
 
-        return $this->deliver($account, $message, $this->baseUrl().'/'.rawurlencode((string) $account->facebook_page_id).'/messages', [
+        $sent = $this->deliver($account, $message, $this->baseUrl().'/'.rawurlencode((string) $account->facebook_page_id).'/messages', [
             'recipient' => ['id' => $psid],
             'messaging_type' => 'RESPONSE',
             'message' => ['text' => $body],
         ]);
+
+        $this->mirror($profile, $psid, $body, $contactName, $sent);
+
+        return $sent;
+    }
+
+    /**
+     * Copy a Messenger reply into the shared cross-channel inbox.
+     */
+    public function mirror(Profile $profile, string $psid, string $body, ?string $contactName, FacebookMessage $message): void
+    {
+        app(UnifiedInbox::class)->outbound(
+            $profile,
+            InboxChannel::Facebook,
+            $psid,
+            $contactName,
+            $body,
+            $message->status,
+            $message->error,
+            $message->external_id,
+        );
     }
 
     /**
@@ -152,6 +175,17 @@ class FacebookClient
      */
     private function deliver(User $account, FacebookMessage $message, string $url, array $payload): FacebookMessage
     {
+        $meter = app(UsageMeter::class);
+
+        if (! $meter->allows($account, 'facebook_message')) {
+            $message->update([
+                'status' => 'failed',
+                'error' => __('Monthly Facebook message limit reached. Upgrade your plan to keep sending.'),
+            ]);
+
+            return $message->refresh();
+        }
+
         try {
             $response = Http::withToken((string) $account->facebook_page_access_token)
                 ->acceptJson()
@@ -164,6 +198,8 @@ class FacebookClient
                     'external_id' => $response->json('message_id') ?? $response->json('id'),
                     'meta' => $response->json(),
                 ]);
+
+                $meter->record($account, 'facebook_message');
             } else {
                 $message->update([
                     'status' => 'failed',

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Plan;
 use App\Models\PlanCoupon;
+use App\Services\Payments\PaymentGateways;
 use App\Services\PayPalCheckout;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -12,7 +13,7 @@ use Inertia\Response;
 class PricingController extends Controller
 {
     /** Show the pricing page with available plans and the applied coupon. */
-    public function index(Request $request, PayPalCheckout $paypal): Response
+    public function index(Request $request, PayPalCheckout $paypal, PaymentGateways $gateways): Response
     {
         $plans = Plan::query()
             ->where('is_active', true)
@@ -93,6 +94,7 @@ class PricingController extends Controller
             'coupon' => $coupon,
             'trialUsed' => $user?->hasUsedTrial() ?? false,
             'paypalConfigured' => $paypal->configured(),
+            'paymentProviders' => $gateways->available(),
             'paymentsEnabled' => (bool) setting('payments_enabled'),
             'currentPlanId' => $user?->currentPlan()?->id,
             'subscribedTools' => $subscribedTools,

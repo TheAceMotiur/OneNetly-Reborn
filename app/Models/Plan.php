@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property bool $has_analytics
  * @property bool $has_white_label
  * @property bool $has_all_tools
+ * @property array<string, int>|null $usage_limits
  * @property int $position
  * @property int|null $max_links
  * @property int|null $max_restaurants
@@ -68,12 +69,29 @@ class Plan extends Model
         'has_analytics',
         'has_white_label',
         'has_all_tools',
+        'usage_limits',
         'position',
         'max_links',
         'max_restaurants',
         'duration_days',
         'trial_days',
     ];
+
+    /**
+     * The monthly allowance this plan grants for a usage metric.
+     *
+     * A null return means the plan does not declare the metric.
+     */
+    public function usageLimit(string $metric): ?int
+    {
+        $limits = $this->usage_limits ?? [];
+
+        if (! array_key_exists($metric, $limits)) {
+            return null;
+        }
+
+        return max(0, (int) $limits[$metric]);
+    }
 
     /**
      * The purchases that used this plan.
@@ -246,6 +264,7 @@ class Plan extends Model
             'has_white_label' => 'boolean',
             'has_all_tools' => 'boolean',
             'features' => 'array',
+            'usage_limits' => 'array',
             'position' => 'integer',
             'max_links' => 'integer',
             'max_restaurants' => 'integer',

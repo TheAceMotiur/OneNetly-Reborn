@@ -64,6 +64,11 @@ class LinkController extends Controller
                 'icon' => $link->resolvedIcon(),
                 'is_active' => $link->is_active,
                 'status' => $link->status(),
+                'is_featured' => $link->is_featured,
+                'click_limit' => $link->click_limit,
+                'utm_source' => $link->utm_source,
+                'utm_medium' => $link->utm_medium,
+                'utm_campaign' => $link->utm_campaign,
                 'clicks' => $link->clicks,
                 'clicks_week' => (int) ($weekClicks[$link->id] ?? 0),
                 'starts_at' => $link->starts_at?->toIso8601String(),
@@ -162,6 +167,11 @@ class LinkController extends Controller
             'url' => $link->url,
             'icon' => $link->icon,
             'is_active' => $link->is_active,
+            'is_featured' => false,
+            'click_limit' => $link->click_limit,
+            'utm_source' => $link->utm_source,
+            'utm_medium' => $link->utm_medium,
+            'utm_campaign' => $link->utm_campaign,
             'position' => (int) ($profile->links()->max('position') ?? -1) + 1,
             'starts_at' => $link->starts_at,
             'ends_at' => $link->ends_at,
@@ -238,7 +248,7 @@ class LinkController extends Controller
             $variant?->increment('clicks');
         }
 
-        return redirect()->away($variant instanceof LinkVariant ? $variant->url : $link->url);
+        return redirect()->away($link->taggedUrl($variant instanceof LinkVariant ? $variant->url : $link->url));
     }
 
     /**

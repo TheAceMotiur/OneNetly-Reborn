@@ -81,6 +81,11 @@ type SelectedRestaurant = {
     reservation_max_party: number;
     reservation_auto_confirm: boolean;
     reservation_reminder_hours: number;
+    reservation_min_notice_hours: number;
+    reservation_max_days_ahead: number;
+    reservation_slot_interval_minutes: number;
+    reservation_blackout_dates: string[];
+    reservation_blackout_dates_text: string;
     opening_hours: OpeningDay[] | null;
     timezone: string;
     is_published: boolean;
@@ -189,6 +194,16 @@ const detailsForm = useForm({
     reservation_reminder_hours: String(
         props.selected?.reservation_reminder_hours ?? 0,
     ),
+    reservation_min_notice_hours: String(
+        props.selected?.reservation_min_notice_hours ?? 2,
+    ),
+    reservation_max_days_ahead: String(
+        props.selected?.reservation_max_days_ahead ?? 60,
+    ),
+    reservation_slot_interval_minutes: String(
+        props.selected?.reservation_slot_interval_minutes ?? 30,
+    ),
+    blackout_dates: props.selected?.reservation_blackout_dates_text ?? '',
     timezone: props.selected?.timezone ?? 'UTC',
     use_hours: props.selected?.opening_hours !== null,
     opening_hours: hoursFrom(props.selected?.opening_hours ?? null),
@@ -226,6 +241,17 @@ watch(
         detailsForm.reservation_reminder_hours = String(
             props.selected?.reservation_reminder_hours ?? 0,
         );
+        detailsForm.reservation_min_notice_hours = String(
+            props.selected?.reservation_min_notice_hours ?? 2,
+        );
+        detailsForm.reservation_max_days_ahead = String(
+            props.selected?.reservation_max_days_ahead ?? 60,
+        );
+        detailsForm.reservation_slot_interval_minutes = String(
+            props.selected?.reservation_slot_interval_minutes ?? 30,
+        );
+        detailsForm.blackout_dates =
+            props.selected?.reservation_blackout_dates_text ?? '';
         detailsForm.timezone = props.selected?.timezone ?? 'UTC';
         detailsForm.use_hours =
             props.selected?.opening_hours !== null &&
@@ -953,6 +979,80 @@ onUnmounted(() => {
                                         </p>
                                         <InputError
                                             :message="detailsForm.errors.reservation_reminder_hours"
+                                        />
+                                    </div>
+
+                                    <div class="grid gap-3 sm:grid-cols-3">
+                                        <div class="grid gap-2">
+                                            <Label for="details-min-notice">
+                                                Minimum notice (hours)
+                                            </Label>
+                                            <Input
+                                                id="details-min-notice"
+                                                v-model="detailsForm.reservation_min_notice_hours"
+                                                type="number"
+                                                min="0"
+                                                max="168"
+                                            />
+                                            <InputError
+                                                :message="detailsForm.errors.reservation_min_notice_hours"
+                                            />
+                                        </div>
+                                        <div class="grid gap-2">
+                                            <Label for="details-max-days">
+                                                Book up to (days ahead)
+                                            </Label>
+                                            <Input
+                                                id="details-max-days"
+                                                v-model="detailsForm.reservation_max_days_ahead"
+                                                type="number"
+                                                min="1"
+                                                max="365"
+                                            />
+                                            <InputError
+                                                :message="detailsForm.errors.reservation_max_days_ahead"
+                                            />
+                                        </div>
+                                        <div class="grid gap-2">
+                                            <Label for="details-slot-interval">
+                                                Time slot spacing
+                                            </Label>
+                                            <select
+                                                id="details-slot-interval"
+                                                v-model="detailsForm.reservation_slot_interval_minutes"
+                                                class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring"
+                                            >
+                                                <option value="15">Every 15 minutes</option>
+                                                <option value="30">Every 30 minutes</option>
+                                                <option value="45">Every 45 minutes</option>
+                                                <option value="60">Every hour</option>
+                                                <option value="90">Every 90 minutes</option>
+                                                <option value="120">Every 2 hours</option>
+                                            </select>
+                                            <InputError
+                                                :message="detailsForm.errors.reservation_slot_interval_minutes"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div class="grid gap-2">
+                                        <Label for="details-blackout-dates">
+                                            Dates you are closed for bookings
+                                        </Label>
+                                        <textarea
+                                            id="details-blackout-dates"
+                                            v-model="detailsForm.blackout_dates"
+                                            rows="3"
+                                            placeholder="2026-12-25&#10;2027-01-01"
+                                            class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                                        />
+                                        <p class="text-xs text-muted-foreground">
+                                            One date per line in YYYY-MM-DD
+                                            format. Leave empty to accept
+                                            bookings every day.
+                                        </p>
+                                        <InputError
+                                            :message="detailsForm.errors.blackout_dates"
                                         />
                                     </div>
 

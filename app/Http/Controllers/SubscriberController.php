@@ -29,6 +29,8 @@ class SubscriberController extends Controller
                 'id' => $subscriber->id,
                 'email' => $subscriber->email,
                 'source' => $subscriber->source,
+                'status' => $subscriber->status,
+                'tags' => $subscriber->tags ?? [],
                 'created_at' => $subscriber->created_at?->toDayDateTimeString(),
             ])->all(),
         ]);
@@ -48,11 +50,13 @@ class SubscriberController extends Controller
                 return;
             }
 
-            fputcsv($handle, ['Email', 'Source', 'Subscribed at']);
+            fputcsv($handle, ['Email', 'Status', 'Tags', 'Source', 'Subscribed at']);
 
             $profile->subscribers()->latest()->each(function (Subscriber $subscriber) use ($handle): void {
                 fputcsv($handle, [
                     $subscriber->email,
+                    $subscriber->status,
+                    implode(', ', $subscriber->tags ?? []),
                     $subscriber->source,
                     $subscriber->created_at?->toDateTimeString(),
                 ]);
@@ -76,7 +80,7 @@ class SubscriberController extends Controller
 
         $sent = 0;
 
-        $profile->subscribers()->orderBy('id')->each(function (Subscriber $subscriber) use ($profile, $data, &$sent): void {
+        $profile->subscribers()->deliverable()->orderBy('id')->each(function (Subscriber $subscriber) use ($profile, $data, &$sent): void {
             try {
                 Mail::to($subscriber->email)->send(new SubscriberBroadcast(
                     $profile,

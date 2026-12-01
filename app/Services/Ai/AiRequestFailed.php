@@ -35,8 +35,8 @@ class AiRequestFailed extends RuntimeException
      * Whether the key is out of quota rather than hitting a passing rate limit.
      *
      * Gemini reports a depleted daily quota as 429 with a per-day quota id,
-     * while a per-minute limit carries a per-minute id. OpenRouter answers 402,
-     * or a 429 that mentions credits, once the balance is empty.
+     * while a per-minute limit carries a per-minute id. A 402, or a 429 that
+     * mentions billing, also means the key cannot answer until it is topped up.
      */
     public function quotaExhausted(): bool
     {

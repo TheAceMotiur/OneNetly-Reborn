@@ -168,8 +168,6 @@ test('automations stop running once the tool subscription lapses', function () {
 });
 
 test('an active tool cannot be bought twice', function () {
-    config()->set('services.paypal.me_username', 'owner');
-
     $user = User::factory()->create();
     $plan = Plan::factory()->tool('whatsapp')->create();
 

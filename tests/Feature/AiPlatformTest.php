@@ -22,16 +22,11 @@ use Illuminate\Support\Facades\Http;
 /**
  * Turn the assistant on with both providers keyed.
  */
-function enableAiPlatform(string $selected = 'google'): void
+function enableAiPlatform(): void
 {
-    app(SettingsService::class)->setMany([
-        'ai_enabled' => true,
-        'ai_provider' => $selected,
-        'google_ai_api_key' => 'google-key',
-        'google_ai_model' => 'gemini-2.5-flash',
-        'openrouter_api_key' => 'router-key',
-        'openrouter_model' => 'google/gemini-2.5-flash',
-    ]);
+    app(SettingsService::class)->setMany(['ai_enabled' => true]);
+    aiKey('google-key', ['gemini-2.5-flash'], 0, 'Primary');
+    aiKey('backup-key', ['gemini-2.0-flash'], 1, 'Backup');
 }
 
 /**
@@ -129,7 +124,6 @@ test('failed requests do not consume the daily allowance', function () {
 
     Http::fake([
         'generativelanguage.googleapis.com/*' => Http::response(['error' => 'bad'], 400),
-        'openrouter.ai/*' => Http::response(['error' => 'bad'], 400),
     ]);
 
     $user = User::factory()->create();
@@ -162,16 +156,15 @@ test('a request is recorded with tokens, cost and provider', function () {
         ->and($usage->cost_usd)->toBeGreaterThan(0);
 });
 
-test('the second provider answers when the first keeps failing', function () {
-    enableAiPlatform('google');
+test('the next key answers when the first keeps failing', function () {
+    enableAiPlatform();
 
-    Http::fake([
-        'generativelanguage.googleapis.com/*' => Http::response(['error' => 'down'], 503),
-        'openrouter.ai/*' => Http::response([
-            'choices' => [['message' => ['content' => 'Fallback answer.']]],
-            'usage' => ['prompt_tokens' => 30, 'completion_tokens' => 10],
-        ]),
-    ]);
+    Http::fake(fn (Request $request) => $request->hasHeader('x-goog-api-key', 'google-key')
+        ? Http::response(['error' => 'down'], 503)
+        : Http::response([
+            'candidates' => [['content' => ['parts' => [['text' => 'Fallback answer.']]]]],
+            'usageMetadata' => ['promptTokenCount' => 30, 'candidatesTokenCount' => 10],
+        ]));
 
     $user = User::factory()->create();
 
@@ -180,7 +173,10 @@ test('the second provider answers when the first keeps failing', function () {
         ->assertOk()
         ->assertJson(['text' => 'Fallback answer.']);
 
-    expect(AiUsage::query()->firstOrFail()->provider)->toBe('openrouter');
+    $usage = AiUsage::query()->firstOrFail();
+
+    expect($usage->provider)->toBe('google')
+        ->and($usage->model)->toBe('gemini-2.0-flash');
 });
 
 test('the monthly budget pauses the assistant', function () {
@@ -342,7 +338,7 @@ test('the assistant proposes keyword rules from recent questions', function () {
         ]),
     ]);
 
-    enableAiPlatform('google');
+    enableAiPlatform();
 
     $profile = aiWhatsAppProfile();
     $profile->whatsappMessages()->create([

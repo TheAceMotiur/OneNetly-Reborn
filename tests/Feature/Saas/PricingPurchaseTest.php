@@ -4,6 +4,7 @@ use App\Enums\PurchaseStatus;
 use App\Models\Plan;
 use App\Models\Purchase;
 use App\Models\User;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('the pricing page lists active plans only', function () {
@@ -27,21 +28,28 @@ test('guests cannot start a purchase', function () {
     expect(Purchase::count())->toBe(0);
 });
 
-test('a paid plan purchase is recorded and redirects to paypal me', function () {
-    config()->set('services.paypal.me_username', 'owner');
-    config()->set('services.paypal.email', null);
+test('a paid plan purchase is recorded and redirects to paypal', function () {
+    fakePayPalBusinessCheckout();
+
     $user = User::factory()->create();
-    $plan = Plan::factory()->create(['price' => '9.99', 'currency' => 'USD']);
+    $plan = Plan::factory()->create([
+        'price' => '9.99',
+        'currency' => 'USD',
+        'plan_type' => 'premium',
+        'duration_days' => 30,
+    ]);
 
     $this->actingAs($user)
         ->post(route('purchase.store'), ['plan_id' => $plan->id])
-        ->assertRedirect('https://paypal.me/owner/9.99USD');
+        ->assertRedirect('https://www.sandbox.paypal.com/billing/subscriptions/I-SUB1');
 
     $purchase = Purchase::sole();
 
     expect($purchase->user_id)->toBe($user->id)
         ->and($purchase->plan_id)->toBe($plan->id)
-        ->and($purchase->status)->toBe(PurchaseStatus::Pending);
+        ->and($purchase->status)->toBe(PurchaseStatus::Pending)
+        ->and($purchase->provider_reference)->toBe('I-SUB1')
+        ->and($purchase->provider_subscription_id)->toBe('I-SUB1');
 });
 
 test('a free plan does not create a purchase', function () {
@@ -55,28 +63,31 @@ test('a free plan does not create a purchase', function () {
     expect(Purchase::count())->toBe(0);
 });
 
-test('a paid plan purchase goes to the configured paypal email', function () {
-    config()->set('services.paypal.me_username', 'owner');
-    config()->set('services.paypal.email', 'owner@example.com');
+test('the paypal order carries the plan amount and purchase id', function () {
+    fakePayPalBusinessCheckout();
 
     $user = User::factory()->create();
-    $plan = Plan::factory()->create(['price' => '9.99', 'currency' => 'USD']);
+    $plan = Plan::factory()->create([
+        'price' => '9.99',
+        'currency' => 'USD',
+        'plan_type' => 'premium',
+        'duration_days' => null,
+    ]);
 
-    $response = $this->actingAs($user)
-        ->post(route('purchase.store'), ['plan_id' => $plan->id]);
+    $this->actingAs($user)
+        ->post(route('purchase.store'), ['plan_id' => $plan->id])
+        ->assertRedirect('https://www.sandbox.paypal.com/checkoutnow?token=ORDER1');
 
-    $url = (string) $response->headers->get('Location');
+    $purchase = Purchase::sole();
 
-    expect($url)->toStartWith('https://www.paypal.com/cgi-bin/webscr?')
-        ->and($url)->toContain('business=owner%40example.com')
-        ->and($url)->toContain('amount=9.99')
-        ->and($url)->toContain('currency_code=USD')
-        ->and($url)->toContain('invoice='.Purchase::sole()->id);
+    Http::assertSent(fn ($request) => $request->url() === 'https://api-m.sandbox.paypal.com/v2/checkout/orders'
+        && $request['intent'] === 'CAPTURE'
+        && $request['purchase_units'][0]['amount']['value'] === '9.99'
+        && $request['purchase_units'][0]['amount']['currency_code'] === 'USD'
+        && $request['purchase_units'][0]['custom_id'] === (string) $purchase->id);
 });
 
 test('a purchase cannot start when paypal is not configured', function () {
-    config()->set('services.paypal.me_username', null);
-    config()->set('services.paypal.email', null);
     $user = User::factory()->create();
     $plan = Plan::factory()->create(['price' => '9.99']);
 

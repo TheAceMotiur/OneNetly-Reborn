@@ -28,7 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
-        $middleware->validateCsrfTokens(except: ['webhooks/textbee', 'webhooks/whatsapp', 'webhooks/facebook', 'webhooks/instagram', 'webhooks/paypal', 'api/whatsapp/*']);
+        $middleware->validateCsrfTokens(except: ['webhooks/textbee', 'webhooks/whatsapp', 'webhooks/facebook', 'webhooks/instagram', 'webhooks/paypal', 'webhooks/stripe', 'webhooks/paddle', 'webhooks/square', 'api/whatsapp/*']);
 
         $middleware->alias([
             'admin' => EnsureUserIsAdmin::class,

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Profile;
 use App\Models\TwitterPost;
+use App\Models\User;
 
 class TwitterPublisher
 {
@@ -29,9 +30,29 @@ class TwitterPublisher
             return false;
         }
 
+        $account = $profile->user;
+        $meter = app(UsageMeter::class);
+
+        if ($account instanceof User && ! $meter->allows($account, 'twitter_post')) {
+            $post->update([
+                'status' => 'failed',
+                'error' => __('Monthly X post limit reached. Upgrade your plan to keep posting.'),
+            ]);
+
+            return false;
+        }
+
         $result = $this->client->createTweet($profile, $post->body);
 
         if ($result['ok']) {
+            if ($account instanceof User) {
+                $cost = str_contains($post->body, 'http')
+                    ? (int) config('usage.metrics.twitter_post.link_cost_micros', 200000)
+                    : $meter->unitCost('twitter_post');
+
+                $meter->record($account, 'twitter_post', 1, $cost);
+            }
+
             $post->update([
                 'status' => 'published',
                 'published_at' => now(),

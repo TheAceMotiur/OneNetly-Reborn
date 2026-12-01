@@ -9,6 +9,7 @@ use App\Services\PosWebhookDispatcher;
 use App\Services\WhatsAppNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -41,6 +42,8 @@ class PublicReservationController extends Controller
             'join_waitlist' => ['sometimes', 'boolean'],
             'website' => ['nullable', 'string', 'max:255'],
         ]);
+
+        $this->assertBookingPolicy($profile, $data['reservation_date'], $data['reservation_time']);
 
         $joinWaitlist = (bool) ($data['join_waitlist'] ?? false);
 
@@ -92,5 +95,42 @@ class PublicReservationController extends Controller
         ]);
 
         return back();
+    }
+
+    /**
+     * Enforce the notice period, booking horizon, slot grid and blocked dates.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function assertBookingPolicy(Profile $profile, string $date, string $time): void
+    {
+        $startsAt = Carbon::parse($date.' '.$time);
+        $errors = [];
+
+        if ($startsAt->lt(now()->addHours($profile->reservation_min_notice_hours))) {
+            $errors['reservation_time'] = __('Please book at least :hours hours ahead.', [
+                'hours' => $profile->reservation_min_notice_hours,
+            ]);
+        }
+
+        if ($startsAt->copy()->startOfDay()->gt(today()->addDays($profile->reservation_max_days_ahead))) {
+            $errors['reservation_date'] = __('We only take bookings up to :days days ahead.', [
+                'days' => $profile->reservation_max_days_ahead,
+            ]);
+        }
+
+        if (in_array($date, $profile->reservation_blackout_dates ?? [], true)) {
+            $errors['reservation_date'] = __('We are not taking bookings on that date.');
+        }
+
+        $interval = (int) $profile->reservation_slot_interval_minutes;
+
+        if ($interval > 0 && ($startsAt->hour * 60 + $startsAt->minute) % $interval !== 0) {
+            $errors['reservation_time'] = __('Please pick one of the available times.');
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 }

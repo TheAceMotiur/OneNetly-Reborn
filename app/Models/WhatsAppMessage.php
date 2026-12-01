@@ -13,6 +13,8 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $profile_id
  * @property string $contact_phone
+ * @property string $channel
+ * @property string|null $contact_handle
  * @property string|null $contact_name
  * @property string $direction
  * @property string $message_type
@@ -27,8 +29,9 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  */
 #[Fillable([
-    'profile_id', 'contact_phone', 'contact_name', 'direction', 'message_type',
-    'body', 'template_name', 'status', 'is_starred', 'external_id', 'error', 'meta',
+    'profile_id', 'contact_phone', 'channel', 'contact_handle', 'contact_name', 'direction',
+    'message_type', 'body', 'template_name', 'status', 'is_starred', 'external_id',
+    'error', 'meta',
 ])]
 class WhatsAppMessage extends Model
 {

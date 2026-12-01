@@ -16,16 +16,24 @@ use Illuminate\Support\Carbon;
  * @property int $profile_id
  * @property string $title
  * @property string $url
+ * @property string|null $utm_source
+ * @property string|null $utm_medium
+ * @property string|null $utm_campaign
  * @property string|null $icon
  * @property bool $is_active
  * @property int $clicks
+ * @property int|null $click_limit
+ * @property bool $is_featured
  * @property int $position
  * @property Carbon|null $starts_at
  * @property Carbon|null $ends_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['title', 'url', 'icon', 'is_active', 'position', 'starts_at', 'ends_at'])]
+#[Fillable([
+    'title', 'url', 'utm_source', 'utm_medium', 'utm_campaign', 'icon',
+    'is_active', 'click_limit', 'is_featured', 'position', 'starts_at', 'ends_at',
+])]
 class Link extends Model
 {
     /** @use HasFactory<LinkFactory> */
@@ -117,7 +125,8 @@ class Link extends Model
         $query
             ->where('is_active', true)
             ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
-            ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', $now));
+            ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', $now))
+            ->where(fn ($query) => $query->whereNull('click_limit')->orWhereColumn('clicks', '<', 'click_limit'));
     }
 
     /**
@@ -130,6 +139,10 @@ class Link extends Model
         }
 
         if ($this->starts_at !== null && $this->starts_at->isFuture()) {
+            return false;
+        }
+
+        if ($this->hasReachedClickLimit()) {
             return false;
         }
 
@@ -153,7 +166,47 @@ class Link extends Model
             return 'expired';
         }
 
+        if ($this->hasReachedClickLimit()) {
+            return 'capped';
+        }
+
         return 'live';
+    }
+
+    /**
+     * Determine whether the link reached its click budget.
+     */
+    public function hasReachedClickLimit(): bool
+    {
+        return $this->click_limit !== null && $this->clicks >= $this->click_limit;
+    }
+
+    /**
+     * Append the saved UTM tags to a destination without duplicating values the
+     * destination already carries.
+     */
+    public function taggedUrl(string $url): string
+    {
+        $tags = array_filter([
+            'utm_source' => $this->utm_source,
+            'utm_medium' => $this->utm_medium,
+            'utm_campaign' => $this->utm_campaign,
+        ], fn (?string $value): bool => filled($value));
+
+        if ($tags === []) {
+            return $url;
+        }
+
+        $fragment = '';
+
+        if (str_contains($url, '#')) {
+            [$url, $fragment] = explode('#', $url, 2);
+            $fragment = '#'.$fragment;
+        }
+
+        $separator = str_contains($url, '?') ? '&' : '?';
+
+        return $url.$separator.http_build_query($tags, '', '&', PHP_QUERY_RFC3986).$fragment;
     }
 
     /**
@@ -202,6 +255,8 @@ class Link extends Model
         return [
             'is_active' => 'boolean',
             'clicks' => 'integer',
+            'click_limit' => 'integer',
+            'is_featured' => 'boolean',
             'position' => 'integer',
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',

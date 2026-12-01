@@ -47,7 +47,12 @@ type LinkItem = {
     url: string;
     icon: string;
     is_active: boolean;
-    status: 'live' | 'paused' | 'scheduled' | 'expired';
+    status: 'live' | 'paused' | 'scheduled' | 'expired' | 'capped';
+    is_featured: boolean;
+    click_limit: number | null;
+    utm_source: string | null;
+    utm_medium: string | null;
+    utm_campaign: string | null;
     clicks: number;
     clicks_week: number;
     starts_at: string | null;
@@ -114,6 +119,7 @@ const statusLabels: Record<LinkItem['status'], string> = {
     paused: 'Paused',
     scheduled: 'Scheduled',
     expired: 'Expired',
+    capped: 'Click limit reached',
 };
 
 const inputClass =
@@ -136,6 +142,8 @@ const newLink = reactive({
     icon: '',
     starts_at: '',
     ends_at: '',
+    click_limit: '',
+    is_featured: false,
 });
 
 const createErrors = ref<Record<string, string>>({});
@@ -149,6 +157,8 @@ const draft = reactive({
     icon: '',
     starts_at: '',
     ends_at: '',
+    click_limit: '',
+    is_featured: false,
 });
 
 const editErrors = ref<Record<string, string>>({});
@@ -177,6 +187,11 @@ function variantsManagement(link: LinkItem): void {
 function utmBuilder(link: LinkItem): void {
     utmLinkId.value = utmLinkId.value === link.id ? null : link.id;
     variantsLinkId.value = null;
+    utmDraft.source = link.utm_source ?? '';
+    utmDraft.medium = link.utm_medium ?? '';
+    utmDraft.campaign = link.utm_campaign ?? '';
+    utmDraft.term = '';
+    utmDraft.content = '';
 }
 
 function utmUrl(link: LinkItem): string {
@@ -216,13 +231,21 @@ function applyUtm(link: LinkItem): void {
         `${update.url(link.id)}${pageSuffix.value}`,
         {
             title: link.title,
-            url: utmUrl(link),
+            url: link.url,
             icon: link.icon,
             is_active: link.is_active,
+            utm_source: utmDraft.source || null,
+            utm_medium: utmDraft.medium || null,
+            utm_campaign: utmDraft.campaign || null,
             starts_at: link.starts_at,
             ends_at: link.ends_at,
         },
-        { preserveScroll: true },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                utmLinkId.value = null;
+            },
+        },
     );
 }
 
@@ -286,6 +309,8 @@ function addLink(): void {
             title: newLink.title,
             url: newLink.url,
             icon: newLink.icon || null,
+            click_limit: newLink.click_limit === '' ? null : Number(newLink.click_limit),
+            is_featured: newLink.is_featured,
             starts_at: newLink.starts_at || null,
             ends_at: newLink.ends_at || null,
         },
@@ -307,6 +332,8 @@ function addLink(): void {
                 newLink.icon = '';
                 newLink.starts_at = '';
                 newLink.ends_at = '';
+                newLink.click_limit = '';
+                newLink.is_featured = false;
             },
         },
     );
@@ -319,6 +346,8 @@ function startEditing(link: LinkItem): void {
     draft.icon = link.icon;
     draft.starts_at = toLocalInput(link.starts_at);
     draft.ends_at = toLocalInput(link.ends_at);
+    draft.click_limit = link.click_limit === null ? '' : String(link.click_limit);
+    draft.is_featured = link.is_featured;
     editErrors.value = {};
 }
 
@@ -335,6 +364,8 @@ function saveEditing(link: LinkItem): void {
             url: draft.url,
             icon: draft.icon || null,
             is_active: link.is_active,
+            is_featured: draft.is_featured,
+            click_limit: draft.click_limit === '' ? null : Number(draft.click_limit),
             starts_at: draft.starts_at || null,
             ends_at: draft.ends_at || null,
         },
@@ -595,6 +626,26 @@ function removeLink(link: LinkItem): void {
                             <InputError :message="createErrors.ends_at" />
                         </div>
                     </div>
+                    <div class="grid gap-2">
+                        <Label for="new-limit">Click limit (optional)</Label>
+                        <input
+                            id="new-limit"
+                            v-model="newLink.click_limit"
+                            type="number"
+                            min="1"
+                            :class="inputClass"
+                            placeholder="Unlimited"
+                        />
+                        <InputError :message="createErrors.click_limit" />
+                    </div>
+                    <label class="flex items-center gap-2 self-end pb-2 text-sm">
+                        <input
+                            v-model="newLink.is_featured"
+                            type="checkbox"
+                            class="size-4 rounded border-input"
+                        />
+                        Spotlight this link
+                    </label>
                     <div class="flex flex-wrap items-center gap-2 sm:col-span-2">
                         <Button
                             type="submit"
@@ -699,6 +750,30 @@ function removeLink(link: LinkItem): void {
                             </div>
                         </div>
                     </div>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div class="grid gap-1">
+                            <Label :for="`edit-limit-${link.id}`"
+                                >Click limit</Label
+                            >
+                            <input
+                                :id="`edit-limit-${link.id}`"
+                                v-model="draft.click_limit"
+                                type="number"
+                                min="1"
+                                :class="inputClass"
+                                placeholder="Unlimited"
+                            />
+                            <InputError :message="editErrors.click_limit" />
+                        </div>
+                        <label class="flex items-center gap-2 self-end pb-2 text-sm">
+                            <input
+                                v-model="draft.is_featured"
+                                type="checkbox"
+                                class="size-4 rounded border-input"
+                            />
+                            Spotlight this link
+                        </label>
+                    </div>
                     <div class="flex items-center gap-2">
                         <Button
                             size="sm"
@@ -787,6 +862,12 @@ function removeLink(link: LinkItem): void {
                             variant="secondary"
                         >
                             A/B · {{ link.variants.length }}
+                        </Badge>
+                        <Badge v-if="link.is_featured" variant="secondary">
+                            Spotlight
+                        </Badge>
+                        <Badge v-if="link.click_limit" variant="secondary">
+                            {{ link.clicks }} / {{ link.click_limit }} clicks
                         </Badge>
                         <Button
                             variant="outline"

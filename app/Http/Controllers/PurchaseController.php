@@ -7,13 +7,20 @@ use App\Models\Plan;
 use App\Models\PlanCoupon;
 use App\Models\Purchase;
 use App\Models\User;
+use App\Services\Payments\PaddleCheckout;
+use App\Services\Payments\PaymentGateways;
+use App\Services\Payments\PayPalClient;
+use App\Services\Payments\SquareCheckout;
+use App\Services\Payments\StripeCheckout;
 use App\Services\PayPalCheckout;
+use App\Services\PurchaseActivator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class PurchaseController extends Controller
@@ -44,7 +51,8 @@ class PurchaseController extends Controller
                 'is_trial' => $purchase->is_trial,
                 'status' => $purchase->statusDisplay(),
                 'status_class' => $purchase->statusClass(),
-                'transaction_id' => $purchase->paypal_transaction_id,
+                'provider' => $purchase->providerLabel(),
+                'transaction_id' => $purchase->provider_reference ?? $purchase->paypal_transaction_id,
                 'payment_date' => $purchase->payment_date?->toDateString(),
                 'access' => $purchase->accessLabel(),
                 'created_at' => $purchase->created_at?->toDateString(),
@@ -55,12 +63,13 @@ class PurchaseController extends Controller
     /**
      * Start a purchase by sending the buyer to the owner's PayPal checkout.
      */
-    public function store(Request $request, PayPalCheckout $paypal): RedirectResponse|SymfonyResponse
+    public function store(Request $request, PayPalCheckout $paypal, PaymentGateways $gateways): RedirectResponse|SymfonyResponse
     {
         $data = $request->validate([
             'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('is_active', true)],
             'cycle' => ['nullable', 'string', Rule::in(['monthly', 'yearly'])],
             'code' => ['nullable', 'string', 'max:40'],
+            'provider' => ['nullable', 'string', Rule::in(['paypal', 'stripe', 'paddle', 'square'])],
         ]);
 
         /** @var Plan $plan */
@@ -133,7 +142,9 @@ class PurchaseController extends Controller
             return to_route('pricing.index');
         }
 
-        if ($total > 0 && ! $paypal->configured()) {
+        $providers = $gateways->available();
+
+        if ($total > 0 && $providers === []) {
             Inertia::flash('toast', [
                 'type' => 'error',
                 'message' => __('Payments are not configured yet. Please try again later.'),
@@ -142,8 +153,14 @@ class PurchaseController extends Controller
             return to_route('pricing.index');
         }
 
+        $requested = (string) ($data['provider'] ?? '');
+        $provider = array_key_exists($requested, $providers)
+            ? $requested
+            : (string) (array_key_first($providers) ?? 'paypal');
+
         $purchase = $user->purchases()->create([
             ...$attributes,
+            'payment_provider' => $provider,
             'status' => PurchaseStatus::Pending,
         ]);
 
@@ -164,7 +181,69 @@ class PurchaseController extends Controller
             return to_route('pricing.index');
         }
 
-        return Inertia::location($paypal->url($purchase));
+        return $this->redirectToProvider($provider, $purchase, $paypal);
+    }
+
+    /**
+     * Send the buyer to the hosted checkout of the chosen provider.
+     */
+    private function redirectToProvider(string $provider, Purchase $purchase, PayPalCheckout $paypal): RedirectResponse|SymfonyResponse
+    {
+        try {
+            if ($provider === 'stripe') {
+                $session = app(StripeCheckout::class)->session($purchase);
+
+                $purchase->update([
+                    'provider_reference' => $session['id'],
+                    'provider_subscription_id' => $session['subscription'],
+                ]);
+
+                return Inertia::location($session['url']);
+            }
+
+            if ($provider === 'paddle') {
+                $checkout = app(PaddleCheckout::class)->checkout($purchase);
+
+                $purchase->update([
+                    'provider_reference' => $checkout['id'],
+                    'provider_subscription_id' => $checkout['subscription'],
+                ]);
+
+                return Inertia::location($checkout['url']);
+            }
+
+            if ($provider === 'square') {
+                $link = app(SquareCheckout::class)->link($purchase);
+
+                $purchase->update([
+                    'provider_reference' => $link['order_id'] ?? $link['id'],
+                ]);
+
+                return Inertia::location($link['url']);
+            }
+
+            $checkout = $paypal->checkout($purchase);
+
+            $purchase->update([
+                'provider_reference' => $checkout['id'],
+                'provider_subscription_id' => $checkout['subscription'],
+            ]);
+
+            return Inertia::location($checkout['url']);
+        } catch (RuntimeException $exception) {
+            report($exception);
+
+            $purchase->update(['status' => PurchaseStatus::Failed]);
+
+            Inertia::flash('toast', [
+                'type' => 'error',
+                'message' => __(':provider could not start checkout. Please try another payment method.', [
+                    'provider' => ucfirst($provider),
+                ]),
+            ]);
+
+            return to_route('pricing.index');
+        }
     }
 
     /**
@@ -245,6 +324,8 @@ class PurchaseController extends Controller
             403,
         );
 
+        $this->completePayPalCheckout($request, $purchase);
+
         return Inertia::render('purchases/Return', [
             'purchase' => [
                 'id' => $purchase->id,
@@ -253,6 +334,89 @@ class PurchaseController extends Controller
                 'status' => $purchase->statusDisplay(),
             ],
         ]);
+    }
+
+    /**
+     * Finish the PayPal payment that brought the buyer back.
+     *
+     * Subscriptions are confirmed with the subscription API; one-off plans
+     * capture their approved order.
+     */
+    private function completePayPalCheckout(Request $request, Purchase $purchase): void
+    {
+        $client = app(PayPalClient::class);
+
+        if ($purchase->payment_provider !== 'paypal'
+            || $purchase->status !== PurchaseStatus::Pending
+            || ! $client->configured()) {
+            return;
+        }
+
+        $subscriptionId = (string) $request->query('subscription_id', '');
+
+        if ($subscriptionId !== '' && $purchase->provider_subscription_id === $subscriptionId) {
+            $this->activatePayPalSubscription($client, $purchase, $subscriptionId);
+
+            return;
+        }
+
+        $orderId = (string) $request->query('token', '');
+
+        if ($orderId === '' || $purchase->provider_reference !== $orderId) {
+            return;
+        }
+
+        try {
+            $capture = $client->capture($orderId);
+
+            if ($capture['status'] !== 'COMPLETED') {
+                return;
+            }
+
+            if ($capture['currency'] !== '' && strtoupper($capture['currency']) !== strtoupper((string) $purchase->currency)) {
+                return;
+            }
+
+            if (round((float) $purchase->amount, 2) > $capture['amount'] + 0.01) {
+                return;
+            }
+
+            app(PurchaseActivator::class)->activate($purchase, [
+                'payment_provider' => 'paypal',
+                'provider_reference' => $orderId,
+                ...($capture['capture_id'] !== '' ? ['paypal_transaction_id' => $capture['capture_id']] : []),
+                ...($capture['payer_email'] !== '' ? ['payer_email' => $capture['payer_email']] : []),
+            ]);
+
+            $purchase->refresh();
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    /**
+     * Activate a purchase once PayPal reports its subscription active.
+     */
+    private function activatePayPalSubscription(PayPalClient $client, Purchase $purchase, string $subscriptionId): void
+    {
+        try {
+            $subscription = $client->subscription($subscriptionId);
+
+            if ($subscription['status'] !== 'ACTIVE') {
+                return;
+            }
+
+            app(PurchaseActivator::class)->activate($purchase, [
+                'payment_provider' => 'paypal',
+                'provider_reference' => $subscriptionId,
+                'provider_subscription_id' => $subscriptionId,
+                ...($subscription['payer_email'] !== '' ? ['payer_email' => $subscription['payer_email']] : []),
+            ]);
+
+            $purchase->refresh();
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
     }
 
     /**

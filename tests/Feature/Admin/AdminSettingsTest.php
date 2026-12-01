@@ -30,8 +30,6 @@ function settingsPayload(array $overrides = []): array
         'language_bengali_enabled' => true,
         'language_spanish_enabled' => true,
         'payments_enabled' => true,
-        'paypal_email' => 'owner@example.com',
-        'paypal_me_username' => 'onenetly',
         'payment_note' => 'Include your account email in the PayPal note.',
         'custom_domains_enabled' => true,
         'analytics_enabled' => true,
@@ -67,6 +65,7 @@ test('admins can view settings', function () {
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('admin/settings/Index')
+            ->where('activeGroup', 'general')
             ->where('settings.site_name', 'OneNetly')
             ->has('groups.general')
             ->has('groups.payments')
@@ -76,6 +75,26 @@ test('admins can view settings', function () {
             ->has('groups.email'));
 });
 
+test('each settings group has its own admin page', function () {
+    $admin = User::factory()->create(['is_admin' => true]);
+
+    $this->actingAs($admin)
+        ->get(route('admin.settings.group', ['group' => 'ai']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/settings/Index')
+            ->where('activeGroup', 'ai')
+            ->has('groups.ai'));
+
+    $this->actingAs($admin)
+        ->get(route('admin.settings.group', ['group' => 'missing']))
+        ->assertNotFound();
+
+    $this->actingAs(User::factory()->create())
+        ->get(route('admin.settings.group', ['group' => 'ai']))
+        ->assertForbidden();
+});
+
 test('admins can update settings', function () {
     $admin = User::factory()->create(['is_admin' => true]);
 
@@ -83,8 +102,6 @@ test('admins can update settings', function () {
         ->patch(route('admin.settings.update'), settingsPayload([
             'site_name' => 'LinkHub',
             'payments_enabled' => false,
-            'paypal_email' => 'payments@linkhub.com',
-            'paypal_me_username' => 'linkhub',
             'custom_domains_enabled' => false,
         ]))
         ->assertRedirect()
@@ -95,8 +112,7 @@ test('admins can update settings', function () {
     expect($settings->get('site_name'))->toBe('LinkHub')
         ->and($settings->bool('payments_enabled'))->toBeFalse()
         ->and($settings->bool('custom_domains_enabled'))->toBeFalse()
-        ->and($settings->get('paypal_email'))->toBe('payments@linkhub.com')
-        ->and($settings->get('paypal_me_username'))->toBe('linkhub');
+        ->and($settings->get('site_name'))->toBe('LinkHub');
 
     $this->assertDatabaseHas('settings', [
         'key' => 'site_name',
@@ -104,40 +120,38 @@ test('admins can update settings', function () {
     ]);
 });
 
-test('ai provider keys stay encrypted and are never exposed', function () {
+test('ai settings save the limits and never expose the rotation keys', function () {
     $admin = User::factory()->create(['is_admin' => true]);
+
+    aiKey('google-secret', ['gemini-2.5-flash']);
 
     $this->actingAs($admin)
         ->patch(route('admin.settings.update'), settingsPayload([
             'ai_enabled' => true,
-            'ai_provider' => 'openrouter',
-            'google_ai_api_key' => 'google-secret',
-            'openrouter_api_key' => 'router-secret',
             'ai_daily_limit' => 25,
         ]))
         ->assertRedirect()
         ->assertSessionHasNoErrors();
 
-    $stored = DB::table('settings')->where('key', 'openrouter_api_key')->value('value');
     $settings = app(SettingsService::class);
 
-    expect($stored)->toBeString()
-        ->and($stored)->not->toBe('router-secret')
-        ->and($settings->get('openrouter_api_key'))->toBe('router-secret')
-        ->and($settings->get('google_ai_api_key'))->toBe('google-secret')
-        ->and($settings->bool('ai_enabled'))->toBeTrue()
-        ->and($settings->get('ai_provider'))->toBe('openrouter')
+    expect($settings->bool('ai_enabled'))->toBeTrue()
         ->and($settings->get('ai_daily_limit'))->toBe(25);
+
+    $stored = DB::table('ai_credentials')->value('api_key');
+
+    expect($stored)->toBeString()
+        ->and($stored)->not->toBe('google-secret');
 
     $this->actingAs($admin)
         ->get(route('admin.settings.edit'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('settings.google_ai_api_key', '')
-            ->where('settings.openrouter_api_key', '')
-            ->where('googleAiKeySet', true)
-            ->where('openRouterKeySet', true)
-            ->has('groups.ai'));
+            ->has('groups.ai')
+            ->has('aiCredentials', 1)
+            ->where('aiCredentials.0.masked_key', '••••cret')
+            ->where('aiCredentials.0.models', ['gemini-2.5-flash'])
+            ->missing('aiCredentials.0.api_key'));
 });
 
 test('settings are validated', function () {
@@ -147,14 +161,12 @@ test('settings are validated', function () {
         ->patch(route('admin.settings.update'), settingsPayload([
             'site_name' => '',
             'mail_from_address' => 'not-an-email',
-            'paypal_email' => 'not-an-email',
-            'paypal_me_username' => 'not a username!',
+            'paddle_environment' => 'moon',
         ]))
         ->assertSessionHasErrors([
             'site_name',
             'mail_from_address',
-            'paypal_email',
-            'paypal_me_username',
+            'paddle_environment',
         ]);
 });
 
@@ -273,7 +285,6 @@ test('saving settings with a blank smtp password keeps the stored password', fun
 
 test('disabling payments blocks checkout', function () {
     app(SettingsService::class)->set('payments_enabled', false);
-    config()->set('services.paypal.me_username', 'owner');
 
     $user = User::factory()->create();
     $plan = Plan::factory()->create(['price' => '9.99']);
@@ -474,4 +485,60 @@ test('an unusable AdSense publisher ID is rejected', function () {
         ->assertSessionHasErrors('adsense_client');
 
     expect(setting('adsense_client'))->toBe('');
+});
+
+test('payment gateway credentials are saved and never exposed', function () {
+    $admin = User::factory()->create(['is_admin' => true]);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.settings.update'), settingsPayload([
+            'stripe_enabled' => true,
+            'stripe_secret_key' => 'sk_test_abc',
+            'stripe_webhook_secret' => 'whsec_abc',
+            'paddle_enabled' => true,
+            'paddle_api_key' => 'pdl_sdbx_abc',
+            'paddle_webhook_secret' => 'pdl_ntfset_abc',
+            'paddle_environment' => 'sandbox',
+            'paddle_client_token' => 'test_client_abc',
+            'square_enabled' => true,
+            'square_access_token' => 'sq_token',
+            'square_location_id' => 'LOC1',
+            'square_environment' => 'sandbox',
+            'square_webhook_signature_key' => 'sq_sig',
+        ]))
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $settings = app(SettingsService::class);
+
+    expect($settings->bool('stripe_enabled'))->toBeTrue()
+        ->and($settings->get('stripe_secret_key'))->toBe('sk_test_abc')
+        ->and($settings->get('paddle_api_key'))->toBe('pdl_sdbx_abc')
+        ->and($settings->get('paddle_client_token'))->toBe('test_client_abc');
+
+    // Saved secrets are never sent back to the browser.
+    $this->actingAs($admin)
+        ->get(route('admin.settings.group', ['group' => 'payments']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('settings.stripe_secret_key', '')
+            ->where('settings.paddle_api_key', '')
+            ->where('settings.square_access_token', '')
+            ->where('stripeSecretSet', true)
+            ->where('paddleApiKeySet', true));
+
+    // Leaving a secret blank keeps the saved value.
+    $this->actingAs($admin)
+        ->patch(route('admin.settings.update'), settingsPayload([
+            'stripe_enabled' => true,
+            'stripe_secret_key' => '',
+            'paddle_enabled' => true,
+            'paddle_api_key' => '',
+            'paddle_environment' => 'sandbox',
+        ]))
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect(app(SettingsService::class)->get('stripe_secret_key'))->toBe('sk_test_abc')
+        ->and(app(SettingsService::class)->get('paddle_api_key'))->toBe('pdl_sdbx_abc');
 });

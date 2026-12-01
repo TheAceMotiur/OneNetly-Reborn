@@ -10,11 +10,16 @@ use App\Http\Controllers\AnalyticsExportController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocsController;
 use App\Http\Controllers\LeaderboardController;
+use App\Http\Controllers\PaddleCheckoutPageController;
+use App\Http\Controllers\PaddleWebhookController;
 use App\Http\Controllers\PageController;
-use App\Http\Controllers\PayPalIpnController;
+use App\Http\Controllers\PayPalWebhookController;
 use App\Http\Controllers\PricingController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\SitemapController;
+use App\Http\Controllers\SquareWebhookController;
+use App\Http\Controllers\StatusController;
+use App\Http\Controllers\StripeWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
@@ -46,6 +51,10 @@ Route::get('docs', DocsController::class)->name('docs');
 
 Route::get('leaderboard', LeaderboardController::class)->name('leaderboard');
 
+Route::get('status', StatusController::class)->name('status');
+
+Route::get('pay', PaddleCheckoutPageController::class)->name('paddle.pay');
+
 Route::get('sitemap.xml', [SitemapController::class, 'sitemap'])->name('sitemap');
 Route::get('robots.txt', [SitemapController::class, 'robots'])->name('robots');
 Route::get('ads.txt', AdsTxtController::class)->name('ads.txt');
@@ -59,7 +68,10 @@ Route::middleware(['auth'])->group(function () {
 
 Route::get('purchase/cancel', [PurchaseController::class, 'getCancel'])->name('purchase.cancel');
 
-Route::post('webhooks/paypal', PayPalIpnController::class)->name('webhooks.paypal');
+Route::post('webhooks/paypal', PayPalWebhookController::class)->name('webhooks.paypal');
+Route::post('webhooks/stripe', StripeWebhookController::class)->name('webhooks.stripe');
+Route::post('webhooks/paddle', PaddleWebhookController::class)->name('webhooks.paddle');
+Route::post('webhooks/square', SquareWebhookController::class)->name('webhooks.square');
 
 Route::get('terms', [PageController::class, 'terms'])->name('pages.terms');
 Route::get('privacy', [PageController::class, 'privacy'])->name('pages.privacy');

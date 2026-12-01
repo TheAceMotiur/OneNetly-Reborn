@@ -52,10 +52,10 @@ class AiAssistant
     }
 
     /**
-     * The providers in call order, skipping keys that are cooling down.
+     * The providers in call order: every model of the first key, then the next.
      *
-     * When keys are listed they replace the two legacy key settings. Otherwise
-     * the selected provider is still tried first, then the other one.
+     * Keys that are cooling down, and models resting after a quota error, are
+     * skipped so the next one in the rotation answers.
      *
      * @return list<AiProvider>
      */
@@ -63,33 +63,14 @@ class AiAssistant
     {
         $this->credentialByProvider = [];
 
-        if ($this->hasCredentials()) {
-            $providers = [];
-
-            foreach (AiCredential::query()->ordered()->get() as $credential) {
-                if ($credential->isFrozen()) {
-                    continue;
-                }
-
-                $provider = $this->fromCredential($credential);
-
-                if ($provider instanceof AiProvider) {
-                    $providers[] = $provider;
-                }
-            }
-
-            return $providers;
-        }
-
-        $selected = (string) $this->settings->get('ai_provider', 'google');
-        $order = $selected === 'openrouter' ? ['openrouter', 'google'] : ['google', 'openrouter'];
-
         $providers = [];
 
-        foreach ($order as $key) {
-            $provider = $key === 'openrouter' ? $this->openRouter() : $this->google();
+        foreach (AiCredential::query()->ordered()->get() as $credential) {
+            if ($credential->isFrozen()) {
+                continue;
+            }
 
-            if ($provider instanceof AiProvider) {
+            foreach ($this->fromCredential($credential) as $provider) {
                 $providers[] = $provider;
             }
         }
@@ -106,16 +87,11 @@ class AiAssistant
     }
 
     /**
-     * Whether at least one key setting or credential exists.
+     * Whether at least one key has been saved for the rotation.
      */
     private function configured(): bool
     {
-        if ($this->hasCredentials()) {
-            return true;
-        }
-
-        return trim((string) $this->settings->get('google_ai_api_key')) !== ''
-            || trim((string) $this->settings->get('openrouter_api_key')) !== '';
+        return $this->hasCredentials();
     }
 
     /**
@@ -570,7 +546,13 @@ class AiAssistant
         $detail = trim((string) ($exception->detail() ?? $exception->getMessage()));
 
         if ($exception->quotaExhausted()) {
-            $credential->freeze(__('Out of provider quota or billing limit.'), $detail);
+            $credential->coolModel($provider->model(), $detail);
+
+            // The key is only out once every selected model is resting; until
+            // then its other models still answer for the next request.
+            if ($credential->allModelsCooling()) {
+                $credential->freeze(__('Out of provider quota or billing limit.'), $detail);
+            }
 
             return true;
         }
@@ -598,71 +580,32 @@ class AiAssistant
     }
 
     /**
-     * Build a provider from one saved key.
+     * Build one provider per selected model of a key, skipping resting models.
+     *
+     * @return list<AiProvider>
      */
-    private function fromCredential(AiCredential $credential): ?AiProvider
+    private function fromCredential(AiCredential $credential): array
     {
         $key = trim((string) $credential->api_key);
 
         if ($key === '') {
-            return null;
+            return [];
         }
 
-        $provider = match ($credential->provider) {
-            'google' => new GoogleAiStudio(
-                $key,
-                $credential->model ?: 'gemini-2.5-flash',
-            ),
-            'openrouter' => new OpenRouter(
-                $key,
-                $credential->model ?: 'google/gemini-2.5-flash',
-                (string) config('app.url'),
-                (string) $this->settings->get('site_name', config('app.name')),
-            ),
-            default => null,
-        };
+        $providers = [];
 
-        if ($provider instanceof AiProvider) {
+        foreach ($credential->modelList() as $model) {
+            if ($credential->isModelCooling($model)) {
+                continue;
+            }
+
+            $provider = new GoogleAiStudio($key, $model);
+
             $this->credentialByProvider[spl_object_id($provider)] = $credential;
+
+            $providers[] = $provider;
         }
 
-        return $provider;
-    }
-
-    /**
-     * Build the Google AI Studio provider when its key is present.
-     */
-    private function google(): ?AiProvider
-    {
-        $key = trim((string) $this->settings->get('google_ai_api_key'));
-
-        if ($key === '') {
-            return null;
-        }
-
-        $model = trim((string) $this->settings->get('google_ai_model'));
-
-        return new GoogleAiStudio($key, $model !== '' ? $model : 'gemini-2.5-flash');
-    }
-
-    /**
-     * Build the OpenRouter provider when its key is present.
-     */
-    private function openRouter(): ?AiProvider
-    {
-        $key = trim((string) $this->settings->get('openrouter_api_key'));
-
-        if ($key === '') {
-            return null;
-        }
-
-        $model = trim((string) $this->settings->get('openrouter_model'));
-
-        return new OpenRouter(
-            $key,
-            $model !== '' ? $model : 'google/gemini-2.5-flash',
-            (string) config('app.url'),
-            (string) $this->settings->get('site_name', config('app.name')),
-        );
+        return $providers;
     }
 }

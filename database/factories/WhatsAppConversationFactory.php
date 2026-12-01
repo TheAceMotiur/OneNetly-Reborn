@@ -20,7 +20,9 @@ class WhatsAppConversationFactory extends Factory
     {
         return [
             'profile_id' => Profile::factory(),
-            'contact_phone' => fake()->numerify('1555######'),
+            'channel' => 'whatsapp',
+            'contact_handle' => $handle = fake()->numerify('1555######'),
+            'contact_phone' => $handle,
             'contact_name' => fake()->name(),
             'status' => WhatsAppConversation::STATUS_OPEN,
             'priority' => WhatsAppConversation::PRIORITY_NORMAL,

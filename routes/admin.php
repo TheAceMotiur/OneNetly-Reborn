@@ -43,8 +43,11 @@ Route::middleware(['auth', 'verified', 'admin'])
         Route::patch('purchases/{purchase}', [PurchaseController::class, 'update'])->name('purchases.update');
 
         Route::get('settings', [SettingsController::class, 'edit'])->name('settings.edit');
+        Route::get('settings/{group}', [SettingsController::class, 'edit'])->name('settings.group');
         Route::patch('settings', [SettingsController::class, 'update'])->name('settings.update');
+        Route::post('settings/test-payment', [SettingsController::class, 'testPayment'])->name('settings.test-payment');
 
+        Route::post('ai-credentials/models', [AiCredentialController::class, 'models'])->name('ai-credentials.models');
         Route::post('ai-credentials', [AiCredentialController::class, 'store'])->name('ai-credentials.store');
         Route::post('ai-credentials/{credential}/move', [AiCredentialController::class, 'move'])->name('ai-credentials.move');
         Route::post('ai-credentials/{credential}/unfreeze', [AiCredentialController::class, 'unfreeze'])->name('ai-credentials.unfreeze');

@@ -6,6 +6,7 @@ import {
     Inbox,
     MessageCircle,
     MessageSquare,
+    Plug,
     Plus,
     RefreshCw,
     Save,
@@ -34,6 +35,8 @@ type Connection = {
     has_token: boolean;
     webhook_url: string;
     graph_version: string;
+    oauth_available: boolean;
+    connect_url: string;
 };
 
 type Automation = {
@@ -173,6 +176,10 @@ function saveSettings(): void {
 
 function testConnection(): void {
     router.post(path('/settings/test'), {}, { preserveScroll: true });
+}
+
+function connectMeta(): void {
+    window.location.assign(props.connection.connect_url);
 }
 
 const automationForm = useForm({
@@ -882,6 +889,26 @@ const setupChecks = computed(() => [
         </div>
 
         <div v-else-if="activeTab === 'settings'" class="grid items-start gap-6 lg:grid-cols-[1.4fr_1fr]">
+            <Card v-if="props.connection.oauth_available" class="lg:col-span-2">
+                <CardHeader>
+                    <CardTitle class="text-base">Connect with Meta</CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        Sign in with Meta to connect your Page without copying a Page ID or
+                        token. Pages with an Instagram business account are connected at the
+                        same time.
+                    </p>
+                </CardHeader>
+                <CardContent class="flex flex-wrap items-center gap-3">
+                    <Button @click="connectMeta">
+                        <Plug class="size-4" />
+                        Connect with Meta
+                    </Button>
+                    <span class="text-xs text-muted-foreground">
+                        You can still paste credentials manually below.
+                    </span>
+                </CardContent>
+            </Card>
+
             <Card>
                 <CardHeader>
                     <CardTitle class="text-base">Facebook Page</CardTitle>

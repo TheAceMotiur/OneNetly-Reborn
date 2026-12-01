@@ -4,9 +4,12 @@ import {
     AlertTriangle,
     Camera,
     CheckCircle2,
+    Clock,
     Inbox,
     MessageCircle,
     MessageSquare,
+    Play,
+    Plug,
     Plus,
     RefreshCw,
     Save,
@@ -35,6 +38,8 @@ type Connection = {
     has_token: boolean;
     webhook_url: string;
     graph_version: string;
+    oauth_available: boolean;
+    connect_url: string;
 };
 
 type Automation = {
@@ -50,6 +55,10 @@ type KeywordRule = {
     id: number;
     name: string | null;
     keywords: string | null;
+    match_mode: string;
+    priority: number;
+    cooldown_minutes: number;
+    replies_30d: number;
     message: string | null;
     is_enabled: boolean;
 };
@@ -108,6 +117,12 @@ const props = defineProps<{
         number,
         { starts: number; completed: number; failed: number; completion_rate: number }
     >;
+    quietHours: {
+        enabled: boolean;
+        start: string;
+        end: string;
+        timezone: string;
+    };
     paused: boolean;
     pauses: {
         contact: string;
@@ -176,6 +191,10 @@ function testConnection(): void {
     router.post(path('/settings/test'), {}, { preserveScroll: true });
 }
 
+function connectMeta(): void {
+    window.location.assign(props.connection.connect_url);
+}
+
 const automationForm = useForm({
     automations: props.automations.map((automation) => ({
         key: automation.key,
@@ -193,7 +212,37 @@ const keywordForm = useForm({
     name: '',
     keywords: '',
     message: '',
+    match_mode: 'contains',
+    priority: 0,
+    cooldown_minutes: 0,
 });
+
+const quietHoursForm = useForm({
+    enabled: Boolean(props.quietHours.enabled),
+    start: props.quietHours.start,
+    end: props.quietHours.end,
+});
+
+const testForm = useForm({ message: '' });
+
+const matchModeLabels: Record<string, string> = {
+    contains: 'Contains',
+    starts_with: 'Starts with',
+    exact: 'Exact match',
+};
+
+function saveQuietHours(): void {
+    quietHoursForm.put(path('/automations/quiet-hours'), {
+        preserveScroll: true,
+    });
+}
+
+function runTest(): void {
+    testForm.post(path('/automations/test'), {
+        preserveScroll: true,
+        onSuccess: () => testForm.reset(),
+    });
+}
 
 function addKeyword(): void {
     keywordForm.post(path('/automations/keywords'), {
@@ -656,6 +705,64 @@ const setupChecks = computed(() => [
                                 />
                                 <InputError :message="keywordForm.errors.keywords" />
                             </div>
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div class="grid gap-2">
+                                    <Label for="instagram-keyword-mode">Match</Label>
+                                    <select
+                                        id="instagram-keyword-mode"
+                                        v-model="keywordForm.match_mode"
+                                        class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                                    >
+                                        <option value="contains">
+                                            Contains the keyword
+                                        </option>
+                                        <option value="starts_with">
+                                            Starts with the keyword
+                                        </option>
+                                        <option value="exact">
+                                            Matches exactly
+                                        </option>
+                                    </select>
+                                    <InputError
+                                        :message="keywordForm.errors.match_mode"
+                                    />
+                                </div>
+                                <div class="grid gap-2">
+                                    <Label for="instagram-keyword-priority">Priority</Label>
+                                    <Input
+                                        id="instagram-keyword-priority"
+                                        v-model.number="keywordForm.priority"
+                                        type="number"
+                                        min="0"
+                                        max="100"
+                                    />
+                                    <p class="text-xs text-muted-foreground">
+                                        The highest priority match wins.
+                                    </p>
+                                    <InputError
+                                        :message="keywordForm.errors.priority"
+                                    />
+                                </div>
+                            </div>
+                            <div class="grid gap-2">
+                                <Label for="instagram-keyword-cooldown">
+                                    Cooldown (minutes)
+                                </Label>
+                                <Input
+                                    id="instagram-keyword-cooldown"
+                                    v-model.number="keywordForm.cooldown_minutes"
+                                    type="number"
+                                    min="0"
+                                    max="1440"
+                                />
+                                <p class="text-xs text-muted-foreground">
+                                    Stops repeating the same reply to one contact for this long.
+                                    Use 0 to always reply.
+                                </p>
+                                <InputError
+                                    :message="keywordForm.errors.cooldown_minutes"
+                                />
+                            </div>
                             <div class="grid gap-2">
                                 <Label for="instagram-keyword-message">Reply</Label>
                                 <textarea
@@ -703,6 +810,30 @@ const setupChecks = computed(() => [
                                     <p class="text-xs text-muted-foreground">
                                         {{ rule.keywords }}
                                     </p>
+                                    <div class="flex flex-wrap gap-1.5 pt-1">
+                                        <span
+                                            class="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
+                                        >
+                                            {{ matchModeLabels[rule.match_mode] ?? 'Contains' }}
+                                        </span>
+                                        <span
+                                            class="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
+                                        >
+                                            Priority {{ rule.priority }}
+                                        </span>
+                                        <span
+                                            v-if="rule.cooldown_minutes"
+                                            class="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
+                                        >
+                                            Cooldown {{ rule.cooldown_minutes }}m
+                                        </span>
+                                        <span
+                                            v-if="rule.replies_30d"
+                                            class="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-600 dark:text-emerald-400"
+                                        >
+                                            {{ rule.replies_30d }} replies · 30d
+                                        </span>
+                                    </div>
                                 </div>
                                 <button
                                     type="button"
@@ -723,6 +854,105 @@ const setupChecks = computed(() => [
                                 Delete
                             </Button>
                         </div>
+                    </CardContent>
+                </Card>
+            </div>
+
+            <div class="mt-6 grid items-start gap-4 lg:grid-cols-2">
+                <Card>
+                    <CardHeader>
+                        <CardTitle class="flex items-center gap-2 text-base">
+                            <Clock class="size-4" />
+                            Quiet hours
+                        </CardTitle>
+                        <p class="text-sm text-muted-foreground">
+                            Pause welcome messages and keyword replies outside business hours.
+                            Times use {{ props.quietHours.timezone }}.
+                        </p>
+                    </CardHeader>
+                    <CardContent>
+                        <form class="space-y-4" @submit.prevent="saveQuietHours">
+                            <label class="flex items-center gap-2 text-sm">
+                                <input
+                                    v-model="quietHoursForm.enabled"
+                                    type="checkbox"
+                                    class="size-4 rounded border-input"
+                                />
+                                Pause auto-replies during quiet hours
+                            </label>
+                            <InputError :message="quietHoursForm.errors.enabled" />
+
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div class="grid gap-2">
+                                    <Label for="instagram-quiet-start">From</Label>
+                                    <Input
+                                        id="instagram-quiet-start"
+                                        v-model="quietHoursForm.start"
+                                        type="time"
+                                        required
+                                    />
+                                    <InputError :message="quietHoursForm.errors.start" />
+                                </div>
+                                <div class="grid gap-2">
+                                    <Label for="instagram-quiet-end">Until</Label>
+                                    <Input
+                                        id="instagram-quiet-end"
+                                        v-model="quietHoursForm.end"
+                                        type="time"
+                                        required
+                                    />
+                                    <InputError :message="quietHoursForm.errors.end" />
+                                </div>
+                            </div>
+
+                            <p class="text-xs text-muted-foreground">
+                                Windows over midnight work, for example 22:00 until 08:00.
+                                Skipped replies appear in the activity panel.
+                            </p>
+
+                            <Button type="submit" :disabled="quietHoursForm.processing">
+                                <Save class="size-4" />
+                                Save quiet hours
+                            </Button>
+                        </form>
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle class="flex items-center gap-2 text-base">
+                            <Play class="size-4" />
+                            Test a message
+                        </CardTitle>
+                        <p class="text-sm text-muted-foreground">
+                            Check which rule wins and whether it would reply now.
+                            Nothing is sent to Instagram.
+                        </p>
+                    </CardHeader>
+                    <CardContent class="space-y-3">
+                        <form class="space-y-3" @submit.prevent="runTest">
+                            <textarea
+                                v-model="testForm.message"
+                                rows="3"
+                                maxlength="1000"
+                                class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                                placeholder="Can I see the menu?"
+                                required
+                            />
+                            <InputError :message="testForm.errors.message" />
+                            <Button
+                                type="submit"
+                                variant="outline"
+                                :disabled="testForm.processing"
+                            >
+                                <Play class="size-4" />
+                                Run test
+                            </Button>
+                        </form>
+                        <p class="text-xs text-muted-foreground">
+                            Rules are tried by priority, then by creation order. The result
+                            appears as a toast so you can see the decision before a customer does.
+                        </p>
                     </CardContent>
                 </Card>
             </div>
@@ -883,6 +1113,26 @@ const setupChecks = computed(() => [
         </div>
 
         <div v-else-if="activeTab === 'settings'" class="grid items-start gap-6 lg:grid-cols-[1.4fr_1fr]">
+            <Card v-if="props.connection.oauth_available" class="lg:col-span-2">
+                <CardHeader>
+                    <CardTitle class="text-base">Connect with Meta</CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        Sign in with Meta and pick your Facebook Page. When that Page has an
+                        Instagram business account it is connected here automatically — no
+                        account ID or token to copy.
+                    </p>
+                </CardHeader>
+                <CardContent class="flex flex-wrap items-center gap-3">
+                    <Button @click="connectMeta">
+                        <Plug class="size-4" />
+                        Connect with Meta
+                    </Button>
+                    <span class="text-xs text-muted-foreground">
+                        You can still paste credentials manually below.
+                    </span>
+                </CardContent>
+            </Card>
+
             <Card>
                 <CardHeader>
                     <CardTitle class="text-base">Instagram account</CardTitle>

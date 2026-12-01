@@ -183,6 +183,10 @@ Route::get('invitations/{token}', [InvitationController::class, 'accept'])
     ->where('token', '[A-Za-z0-9]+')
     ->name('invitations.accept');
 
+Route::get('confirm-email/{token}', [PublicSubscriberController::class, 'confirm'])
+    ->where('token', '[A-Za-z0-9]+')
+    ->name('subscribers.confirm');
+
 Route::get('unsubscribe/{token}', PublicUnsubscribeController::class)
     ->where('token', '[A-Za-z0-9]+')
     ->name('subscribers.unsubscribe');

@@ -7,10 +7,18 @@ use App\Http\Controllers\Facebook\DashboardController;
 use App\Http\Controllers\Facebook\InboxController;
 use App\Http\Controllers\Facebook\SettingsController;
 use App\Http\Controllers\FacebookWebhookController;
+use App\Http\Controllers\MetaConnectionController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('webhooks/facebook', [FacebookWebhookController::class, 'verify'])->name('webhooks.facebook.verify');
 Route::post('webhooks/facebook', [FacebookWebhookController::class, 'handle'])->name('webhooks.facebook');
+
+Route::middleware(['auth', 'verified'])->prefix('connect/meta')->name('meta.')->group(function (): void {
+    Route::get('/', [MetaConnectionController::class, 'redirect'])->name('connect');
+    Route::get('callback', [MetaConnectionController::class, 'callback'])->name('callback');
+    Route::get('pages', [MetaConnectionController::class, 'choose'])->name('choose');
+    Route::post('pages', [MetaConnectionController::class, 'select'])->name('select');
+});
 
 Route::middleware(['auth', 'verified', 'tool:facebook'])->prefix('facebook')->name('facebook.')->group(function (): void {
     Route::get('/', DashboardController::class)->name('index');

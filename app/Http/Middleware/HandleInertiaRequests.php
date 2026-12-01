@@ -62,6 +62,15 @@ class HandleInertiaRequests extends Middleware
             ],
             'subscribedTools' => fn (): array => $request->user()?->availableTools() ?? [],
             'alerts' => fn (): array => WorkspaceAlerts::for($request->user()),
+            'adminSettingsGroups' => fn (): array => $request->user()?->is_admin
+                ? collect(config('settings.groups', []))
+                    ->map(fn (array $group, string $key): array => [
+                        'key' => $key,
+                        'label' => $group['label'],
+                    ])
+                    ->values()
+                    ->all()
+                : [],
             // Writing assistants only appear once an administrator has enabled
             // one and saved its key.
             'ai' => fn (): bool => app(AiAssistant::class)->enabled(),

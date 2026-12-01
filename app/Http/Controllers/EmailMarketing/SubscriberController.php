@@ -5,6 +5,7 @@ namespace App\Http\Controllers\EmailMarketing;
 use App\Http\Controllers\Controller;
 use App\Models\Subscriber;
 use App\Services\EmailMarketingNotifier;
+use App\Services\EmailSequenceEnroller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -21,12 +22,14 @@ class SubscriberController extends Controller
 
         $data = $request->validate([
             'email' => ['required', 'email', 'max:120'],
+            'tags' => ['nullable', 'string', 'max:500'],
         ]);
 
         $subscriber = $profile->subscribers()->firstOrCreate([
             'email' => mb_strtolower(trim($data['email'])),
         ], [
             'source' => 'manual',
+            'tags' => Subscriber::normaliseTags($data['tags'] ?? null),
         ]);
 
         if ($subscriber->wasRecentlyCreated) {
@@ -96,6 +99,46 @@ class SubscriberController extends Controller
     }
 
     /**
+     * Update the tags of one subscriber or lift a bounce suppression.
+     */
+    public function update(Request $request, Subscriber $subscriber): RedirectResponse
+    {
+        $profile = $this->automationAccount($request)->workspaceProfile();
+
+        abort_unless($subscriber->profile_id === $profile->id, 404);
+
+        $data = $request->validate([
+            'tags' => ['nullable', 'string', 'max:500'],
+            'reset_bounce' => ['sometimes', 'boolean'],
+        ]);
+
+        $subscriber->update([
+            'tags' => Subscriber::normaliseTags($data['tags'] ?? null),
+        ]);
+
+        if ($request->boolean('reset_bounce')) {
+            $subscriber->update([
+                'status' => Subscriber::STATUS_CONFIRMED,
+                'confirmed_at' => $subscriber->confirmed_at ?? now(),
+                'bounced_at' => null,
+                'bounce_reason' => null,
+                'delivery_failures' => 0,
+            ]);
+
+            app(EmailSequenceEnroller::class)->enroll($subscriber);
+        }
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $request->boolean('reset_bounce')
+                ? __('Address reactivated. It will receive email again.')
+                : __('Subscriber tags saved.'),
+        ]);
+
+        return back();
+    }
+
+    /**
      * Remove an address from the audience.
      */
     public function destroy(Request $request, Subscriber $subscriber): RedirectResponse
@@ -125,11 +168,13 @@ class SubscriberController extends Controller
                 return;
             }
 
-            fputcsv($handle, ['Email', 'Source', 'Subscribed at']);
+            fputcsv($handle, ['Email', 'Status', 'Tags', 'Source', 'Subscribed at']);
 
             $profile->subscribers()->latest()->each(function (Subscriber $subscriber) use ($handle): void {
                 fputcsv($handle, [
                     $subscriber->email,
+                    $subscriber->status,
+                    implode(', ', $subscriber->tags ?? []),
                     $subscriber->source,
                     $subscriber->created_at?->toDateTimeString(),
                 ]);

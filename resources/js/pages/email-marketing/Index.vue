@@ -8,6 +8,7 @@ import {
     Megaphone,
     Plus,
     RefreshCw,
+    Repeat,
     Save,
     Send,
     Settings,
@@ -30,10 +31,24 @@ type Campaign = {
     id: number;
     name: string;
     subject: string;
+    subject_b: string | null;
+    ab_split: number;
     body: string;
     status: string;
+    audience_source: string | null;
+    audience_label: string;
+    segment_tags: string[];
+    scheduled_at: string | null;
     sent_count: number;
     failed_count: number;
+    opens: number;
+    clicks: number;
+    open_rate: number;
+    click_rate: number;
+    variants: {
+        a: { opens: number; clicks: number };
+        b: { opens: number; clicks: number };
+    } | null;
     sent_at: string | null;
     created_at: string | null;
 };
@@ -42,7 +57,26 @@ type Subscriber = {
     id: number;
     email: string;
     source: string;
+    status: string;
+    tags: string[];
+    delivery_failures: number;
     created_at: string | null;
+};
+
+type SequenceStep = {
+    id: number;
+    delay_hours: number;
+    subject: string;
+    body: string;
+};
+
+type Sequence = {
+    id: number;
+    name: string;
+    is_active: boolean;
+    steps: SequenceStep[];
+    active_enrollments: number;
+    completed_enrollments: number;
 };
 
 type Automation = {
@@ -58,6 +92,7 @@ type SettingsData = {
     enabled: boolean;
     reply_to: string | null;
     footer: string | null;
+    double_opt_in: boolean;
 };
 
 type AutomationRun = {
@@ -75,14 +110,21 @@ const props = defineProps<{
     profile: { username: string; name: string };
     campaigns: Campaign[];
     subscribers: Subscriber[];
+    sequences: Sequence[];
     automation: Automation;
     settings: SettingsData;
     automationActivity: AutomationRun[];
+    audiences: Record<string, string>;
     stats: {
         subscribers: number;
         campaigns: number;
         emails_sent: number;
         sent_30_days: number;
+        opens: number;
+        clicks: number;
+        scheduled: number;
+        pending: number;
+        bounced: number;
         welcome_enabled: boolean;
     };
 }>();
@@ -97,6 +139,7 @@ const tabs = [
     { key: 'overview', label: 'Overview', icon: Sparkles },
     { key: 'campaigns', label: 'Campaigns', icon: Megaphone },
     { key: 'audience', label: 'Audience', icon: Users },
+    { key: 'sequences', label: 'Sequences', icon: Repeat },
     { key: 'automations', label: 'Automations', icon: Zap },
     { key: 'settings', label: 'Settings', icon: Settings },
 ];
@@ -110,7 +153,12 @@ function path(suffix: string): string {
 const campaignForm = useForm({
     name: '',
     subject: '',
+    subject_b: '',
+    ab_split: 50,
     body: '',
+    audience_source: 'all',
+    segment_tags: '',
+    scheduled_at: '',
 });
 
 function applyCampaignDraft(result: {
@@ -147,6 +195,14 @@ function sendCampaign(campaign: Campaign): void {
     );
 }
 
+function cancelSchedule(campaign: Campaign): void {
+    router.post(
+        path(`/campaigns/${campaign.id}/cancel`),
+        {},
+        { preserveScroll: true },
+    );
+}
+
 function deleteCampaign(campaign: Campaign): void {
     if (!confirm(`Delete "${campaign.name}"?`)) {
         return;
@@ -155,7 +211,7 @@ function deleteCampaign(campaign: Campaign): void {
     router.delete(path(`/campaigns/${campaign.id}`), { preserveScroll: true });
 }
 
-const subscriberForm = useForm({ email: '' });
+const subscriberForm = useForm({ email: '', tags: '' });
 
 function addSubscriber(): void {
     subscriberForm.post(path('/subscribers'), {
@@ -178,6 +234,121 @@ function removeSubscriber(subscriber: Subscriber): void {
     });
 }
 
+const tagDrafts = ref<Record<number, string>>(
+    Object.fromEntries(
+        props.subscribers.map((subscriber) => [
+            subscriber.id,
+            (subscriber.tags ?? []).join(', '),
+        ]),
+    ),
+);
+
+function setTagDraft(id: number, event: Event): void {
+    tagDrafts.value[id] = (event.target as HTMLInputElement).value;
+}
+
+function saveTags(subscriber: Subscriber): void {
+    router.patch(
+        path(`/subscribers/${subscriber.id}`),
+        { tags: tagDrafts.value[subscriber.id] ?? '' },
+        { preserveScroll: true },
+    );
+}
+
+function reactivateSubscriber(subscriber: Subscriber): void {
+    router.patch(
+        path(`/subscribers/${subscriber.id}`),
+        {
+            tags: tagDrafts.value[subscriber.id] ?? '',
+            reset_bounce: true,
+        },
+        { preserveScroll: true },
+    );
+}
+
+function subscriberStatusClass(status: string): string {
+    if (status === 'pending') {
+        return 'bg-amber-500/10 text-amber-600 dark:text-amber-400';
+    }
+
+    if (status === 'bounced') {
+        return 'bg-destructive/10 text-destructive';
+    }
+
+    return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400';
+}
+
+const sequenceForm = useForm({ name: '' });
+
+function createSequence(): void {
+    sequenceForm.post(path('/sequences'), {
+        preserveScroll: true,
+        onSuccess: () => sequenceForm.reset(),
+    });
+}
+
+function toggleSequence(sequence: Sequence): void {
+    router.patch(
+        path(`/sequences/${sequence.id}`),
+        { is_active: !sequence.is_active },
+        { preserveScroll: true },
+    );
+}
+
+function deleteSequence(sequence: Sequence): void {
+    if (!confirm(`Delete the "${sequence.name}" sequence?`)) {
+        return;
+    }
+
+    router.delete(path(`/sequences/${sequence.id}`), {
+        preserveScroll: true,
+    });
+}
+
+const stepForm = useForm({ delay_hours: 0, subject: '', body: '' });
+const openStepForm = ref<number | null>(null);
+
+function toggleStepForm(sequence: Sequence): void {
+    openStepForm.value =
+        openStepForm.value === sequence.id ? null : sequence.id;
+    stepForm.reset();
+    stepForm.clearErrors();
+}
+
+function addStep(sequence: Sequence): void {
+    stepForm.post(path(`/sequences/${sequence.id}/steps`), {
+        preserveScroll: true,
+        onSuccess: () => {
+            stepForm.reset();
+            openStepForm.value = null;
+        },
+    });
+}
+
+function deleteStep(sequence: Sequence, step: SequenceStep): void {
+    if (!confirm(`Remove "${step.subject}" from this sequence?`)) {
+        return;
+    }
+
+    router.delete(path(`/sequences/${sequence.id}/steps/${step.id}`), {
+        preserveScroll: true,
+    });
+}
+
+function delayLabel(hours: number): string {
+    if (hours === 0) {
+        return 'Immediately';
+    }
+
+    if (hours % 24 === 0) {
+        const days = hours / 24;
+
+        return `After ${days} day${days === 1 ? '' : 's'}`;
+    }
+
+    return `After ${hours} hour${hours === 1 ? '' : 's'}`;
+}
+
 const automationForm = useForm({
     is_enabled: props.automation.is_enabled,
     subject: props.automation.subject,
@@ -192,6 +363,7 @@ const settingsForm = useForm({
     enabled: Boolean(props.settings.enabled),
     reply_to: props.settings.reply_to ?? '',
     footer: props.settings.footer ?? '',
+    double_opt_in: Boolean(props.settings.double_opt_in),
 });
 
 function saveSettings(): void {
@@ -318,6 +490,32 @@ function statusClass(status: string): string {
                     </p>
                     <p class="text-xs text-muted-foreground">
                         Across all campaigns
+                    </p>
+                </CardContent>
+            </Card>
+            <Card>
+                <CardContent class="space-y-1 p-4">
+                    <p
+                        class="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                    >
+                        Opens
+                    </p>
+                    <p class="text-2xl font-semibold">{{ props.stats.opens }}</p>
+                    <p class="text-xs text-muted-foreground">
+                        Unique subscribers
+                    </p>
+                </CardContent>
+            </Card>
+            <Card>
+                <CardContent class="space-y-1 p-4">
+                    <p
+                        class="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                    >
+                        Clicks
+                    </p>
+                    <p class="text-2xl font-semibold">{{ props.stats.clicks }}</p>
+                    <p class="text-xs text-muted-foreground">
+                        {{ props.stats.scheduled }} scheduled
                     </p>
                 </CardContent>
             </Card>
@@ -559,6 +757,74 @@ function statusClass(status: string): string {
                             />
                         </div>
 
+                        <div class="grid gap-2 rounded-lg border bg-muted/20 p-3">
+                            <Label for="campaign-subject-b">
+                                B subject (optional)
+                            </Label>
+                            <Input
+                                id="campaign-subject-b"
+                                v-model="campaignForm.subject_b"
+                                maxlength="150"
+                                placeholder="A second subject to test against the first"
+                            />
+                            <div class="flex items-center gap-2 text-sm">
+                                <Label for="campaign-split" class="text-xs">
+                                    Send A to
+                                </Label>
+                                <Input
+                                    id="campaign-split"
+                                    v-model.number="campaignForm.ab_split"
+                                    type="number"
+                                    min="10"
+                                    max="90"
+                                    class="h-8 w-20"
+                                />
+                                <span class="text-xs text-muted-foreground">
+                                    % of the audience, B gets the rest
+                                </span>
+                            </div>
+                            <InputError :message="campaignForm.errors.subject_b" />
+                            <InputError :message="campaignForm.errors.ab_split" />
+                        </div>
+
+                        <div class="grid gap-2">
+                            <Label for="campaign-audience">Audience</Label>
+                            <select
+                                id="campaign-audience"
+                                v-model="campaignForm.audience_source"
+                                class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring"
+                            >
+                                <option
+                                    v-for="(label, value) in props.audiences"
+                                    :key="value"
+                                    :value="value"
+                                >
+                                    {{ label }}
+                                </option>
+                            </select>
+                            <InputError
+                                :message="campaignForm.errors.audience_source"
+                            />
+                        </div>
+
+                        <div
+                            v-if="campaignForm.audience_source === 'tags'"
+                            class="grid gap-2"
+                        >
+                            <Label for="campaign-tags">Tags</Label>
+                            <Input
+                                id="campaign-tags"
+                                v-model="campaignForm.segment_tags"
+                                placeholder="vip, regulars"
+                            />
+                            <p class="text-xs text-muted-foreground">
+                                Sends to subscribers who have any of these tags.
+                            </p>
+                            <InputError
+                                :message="campaignForm.errors.segment_tags"
+                            />
+                        </div>
+
                         <div class="grid gap-2">
                             <Label for="campaign-body">Email body</Label>
                             <textarea
@@ -580,6 +846,24 @@ function statusClass(status: string): string {
                                     campaign: campaignForm.name,
                                 }"
                                 @generated="applyCampaignDraft"
+                            />
+                        </div>
+
+                        <div class="grid gap-2">
+                            <Label for="campaign-schedule">
+                                Schedule (optional)
+                            </Label>
+                            <Input
+                                id="campaign-schedule"
+                                v-model="campaignForm.scheduled_at"
+                                type="datetime-local"
+                            />
+                            <p class="text-xs text-muted-foreground">
+                                Leave empty to save a draft. Scheduled emails
+                                send automatically at the chosen time.
+                            </p>
+                            <InputError
+                                :message="campaignForm.errors.scheduled_at"
                             />
                         </div>
 
@@ -647,12 +931,47 @@ function statusClass(status: string): string {
                         >
                             <span>{{ campaign.sent_count }} sent</span>
                             <span>{{ campaign.failed_count }} failed</span>
-                            <span v-if="campaign.sent_at">{{
+                            <span>{{ campaign.audience_label }}</span>
+                            <span v-if="campaign.opens || campaign.clicks">
+                                {{ campaign.opens }} opens ·
+                                {{ campaign.clicks }} clicks ({{ campaign.open_rate }}%
+                                / {{ campaign.click_rate }}%)
+                            </span>
+                            <span v-if="campaign.scheduled_at" class="font-medium text-amber-600">
+                                Scheduled {{ campaign.scheduled_at }}
+                            </span>
+                            <span v-else-if="campaign.sent_at">{{
                                 campaign.sent_at
                             }}</span>
                             <span v-else
                                 >Created {{ campaign.created_at }}</span
                             >
+                        </div>
+
+                        <div
+                            v-if="campaign.subject_b && campaign.variants"
+                            class="grid gap-2 rounded-md border bg-muted/20 p-3 text-xs sm:grid-cols-2"
+                        >
+                            <div class="space-y-0.5">
+                                <p class="font-medium">A · {{ campaign.ab_split }}%</p>
+                                <p class="truncate text-muted-foreground">
+                                    {{ campaign.subject }}
+                                </p>
+                                <p>
+                                    {{ campaign.variants.a.opens }} opens ·
+                                    {{ campaign.variants.a.clicks }} clicks
+                                </p>
+                            </div>
+                            <div class="space-y-0.5">
+                                <p class="font-medium">B · {{ 100 - campaign.ab_split }}%</p>
+                                <p class="truncate text-muted-foreground">
+                                    {{ campaign.subject_b }}
+                                </p>
+                                <p>
+                                    {{ campaign.variants.b.opens }} opens ·
+                                    {{ campaign.variants.b.clicks }} clicks
+                                </p>
+                            </div>
                         </div>
 
                         <div class="flex flex-wrap gap-2">
@@ -662,7 +981,15 @@ function statusClass(status: string): string {
                                 @click="sendCampaign(campaign)"
                             >
                                 <Send class="size-4" />
-                                Send
+                                {{ campaign.status === 'scheduled' ? 'Send now' : 'Send' }}
+                            </Button>
+                            <Button
+                                v-if="campaign.status === 'scheduled'"
+                                size="sm"
+                                variant="outline"
+                                @click="cancelSchedule(campaign)"
+                            >
+                                Cancel schedule
                             </Button>
                             <Button
                                 size="sm"
@@ -699,6 +1026,17 @@ function statusClass(status: string): string {
                             />
                             <InputError
                                 :message="subscriberForm.errors.email"
+                            />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="subscriber-tags">Tags (optional)</Label>
+                            <Input
+                                id="subscriber-tags"
+                                v-model="subscriberForm.tags"
+                                placeholder="vip, regulars"
+                            />
+                            <InputError
+                                :message="subscriberForm.errors.tags"
                             />
                         </div>
                         <Button
@@ -759,13 +1097,58 @@ function statusClass(status: string): string {
                         class="flex flex-wrap items-center gap-3 rounded-lg border p-3"
                     >
                         <div class="min-w-0 flex-1">
-                            <p class="truncate text-sm font-medium">
-                                {{ subscriber.email }}
-                            </p>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <p class="truncate text-sm font-medium">
+                                    {{ subscriber.email }}
+                                </p>
+                                <span
+                                    class="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase"
+                                    :class="
+                                        subscriberStatusClass(
+                                            subscriber.status,
+                                        )
+                                    "
+                                >
+                                    {{ subscriber.status }}
+                                </span>
+                            </div>
                             <p class="text-xs text-muted-foreground">
                                 {{ subscriber.source }} · joined
                                 {{ subscriber.created_at }}
                             </p>
+                            <div class="mt-2 flex flex-wrap items-center gap-2">
+                                <input
+                                    :value="tagDrafts[subscriber.id] ?? ''"
+                                    type="text"
+                                    placeholder="vip, regulars"
+                                    class="h-8 w-52 rounded-md border border-input bg-transparent px-2 text-xs"
+                                    @input="setTagDraft(subscriber.id, $event)"
+                                />
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    @click="saveTags(subscriber)"
+                                >
+                                    Save tags
+                                </Button>
+                                <Button
+                                    v-if="
+                                        subscriber.status === 'bounced'
+                                    "
+                                    size="sm"
+                                    variant="outline"
+                                    @click="reactivateSubscriber(subscriber)"
+                                >
+                                    Reactivate
+                                </Button>
+                                <span
+                                    v-if="subscriber.delivery_failures > 0"
+                                    class="text-xs text-muted-foreground"
+                                >
+                                    {{ subscriber.delivery_failures }}
+                                    delivery failure(s)
+                                </span>
+                            </div>
                         </div>
                         <Button
                             size="icon"
@@ -773,6 +1156,199 @@ function statusClass(status: string): string {
                             @click="removeSubscriber(subscriber)"
                         >
                             <Trash2 class="size-4" />
+                        </Button>
+                    </div>
+                </CardContent>
+            </Card>
+        </div>
+
+        <div
+            v-else-if="activeTab === 'sequences'"
+            class="grid items-start gap-4 lg:grid-cols-[300px_1fr]"
+        >
+            <Card>
+                <CardHeader>
+                    <CardTitle class="text-base">New sequence</CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        A drip of emails sent automatically after someone
+                        subscribes.
+                    </p>
+                </CardHeader>
+                <CardContent>
+                    <form class="space-y-4" @submit.prevent="createSequence">
+                        <div class="grid gap-2">
+                            <Label for="sequence-name">Name</Label>
+                            <Input
+                                id="sequence-name"
+                                v-model="sequenceForm.name"
+                                placeholder="New customer welcome"
+                                maxlength="80"
+                                required
+                            />
+                            <InputError
+                                :message="sequenceForm.errors.name"
+                            />
+                        </div>
+                        <Button
+                            type="submit"
+                            :disabled="sequenceForm.processing"
+                        >
+                            <Plus class="size-4" />
+                            Create sequence
+                        </Button>
+                    </form>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle class="text-base">Sequences</CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        Steps run in order. Delays count from the previous
+                        email, and only confirmed addresses are enrolled.
+                    </p>
+                </CardHeader>
+                <CardContent class="space-y-4">
+                    <p
+                        v-if="props.sequences.length === 0"
+                        class="text-sm text-muted-foreground"
+                    >
+                        No sequences yet. Create one and add your first email.
+                    </p>
+
+                    <div
+                        v-for="sequence in props.sequences"
+                        :key="sequence.id"
+                        class="space-y-3 rounded-lg border p-4"
+                    >
+                        <div class="flex flex-wrap items-center gap-2">
+                            <p class="text-sm font-semibold">
+                                {{ sequence.name }}
+                            </p>
+                            <span
+                                class="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase"
+                                :class="
+                                    sequence.is_active
+                                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                        : 'bg-muted text-muted-foreground'
+                                "
+                            >
+                                {{ sequence.is_active ? 'Active' : 'Paused' }}
+                            </span>
+                            <span class="text-xs text-muted-foreground">
+                                {{ sequence.active_enrollments }} in progress ·
+                                {{ sequence.completed_enrollments }} completed
+                            </span>
+                            <div class="ms-auto flex gap-2">
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    @click="toggleSequence(sequence)"
+                                >
+                                    {{
+                                        sequence.is_active ? 'Pause' : 'Resume'
+                                    }}
+                                </Button>
+                                <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    @click="deleteSequence(sequence)"
+                                >
+                                    <Trash2 class="size-4" />
+                                </Button>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2">
+                            <div
+                                v-for="(step, index) in sequence.steps"
+                                :key="step.id"
+                                class="flex items-start gap-3 rounded-md bg-muted/40 p-3"
+                            >
+                                <span
+                                    class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-background text-xs font-semibold"
+                                >
+                                    {{ index + 1 }}
+                                </span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-sm font-medium">
+                                        {{ step.subject }}
+                                    </p>
+                                    <p class="text-xs text-muted-foreground">
+                                        {{ delayLabel(step.delay_hours) }}
+                                    </p>
+                                </div>
+                                <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    @click="deleteStep(sequence, step)"
+                                >
+                                    <Trash2 class="size-4" />
+                                </Button>
+                            </div>
+                        </div>
+
+                        <div v-if="openStepForm === sequence.id" class="space-y-3 rounded-md border p-3">
+                            <div class="grid gap-2 sm:grid-cols-[140px_1fr]">
+                                <div class="grid gap-2">
+                                    <Label :for="`step-delay-${sequence.id}`">
+                                        Delay (hours)
+                                    </Label>
+                                    <Input
+                                        :id="`step-delay-${sequence.id}`"
+                                        v-model.number="stepForm.delay_hours"
+                                        type="number"
+                                        min="0"
+                                        max="720"
+                                    />
+                                </div>
+                                <div class="grid gap-2">
+                                    <Label :for="`step-subject-${sequence.id}`">
+                                        Subject
+                                    </Label>
+                                    <Input
+                                        :id="`step-subject-${sequence.id}`"
+                                        v-model="stepForm.subject"
+                                        maxlength="150"
+                                        placeholder="A little thank you"
+                                    />
+                                </div>
+                            </div>
+                            <InputError :message="stepForm.errors.delay_hours" />
+                            <InputError :message="stepForm.errors.subject" />
+                            <div class="grid gap-2">
+                                <Label :for="`step-body-${sequence.id}`">
+                                    Email body
+                                </Label>
+                                <textarea
+                                    :id="`step-body-${sequence.id}`"
+                                    v-model="stepForm.body"
+                                    rows="4"
+                                    maxlength="10000"
+                                    class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                                    placeholder="Thanks for joining…"
+                                />
+                                <InputError :message="stepForm.errors.body" />
+                            </div>
+                            <Button
+                                type="button"
+                                size="sm"
+                                :disabled="stepForm.processing"
+                                @click="addStep(sequence)"
+                            >
+                                <Plus class="size-4" />
+                                Save step
+                            </Button>
+                        </div>
+
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            @click="toggleStepForm(sequence)"
+                        >
+                            <Plus class="size-4" />
+                            {{ openStepForm === sequence.id ? 'Cancel' : 'Add step' }}
                         </Button>
                     </div>
                 </CardContent>
@@ -894,6 +1470,32 @@ function statusClass(status: string): string {
                             </span>
                         </label>
                         <InputError :message="settingsForm.errors.enabled" />
+
+                        <label
+                            class="flex items-start gap-3 rounded-lg border p-4"
+                        >
+                            <input
+                                v-model="settingsForm.double_opt_in"
+                                type="checkbox"
+                                class="mt-0.5 size-4 rounded border-input"
+                            />
+                            <span class="space-y-1">
+                                <span class="block text-sm font-medium">
+                                    Double opt-in
+                                </span>
+                                <span
+                                    class="block text-sm text-muted-foreground"
+                                >
+                                    New signups must confirm by email before
+                                    they receive campaigns, sequences or the
+                                    welcome email. Recommended for deliverability
+                                    and compliance.
+                                </span>
+                            </span>
+                        </label>
+                        <InputError
+                            :message="settingsForm.errors.double_opt_in"
+                        />
 
                         <div class="grid gap-2">
                             <Label for="reply-to">Reply-to address</Label>

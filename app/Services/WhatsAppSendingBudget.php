@@ -8,14 +8,14 @@ class WhatsAppSendingBudget
 {
     /**
      * How many outbound messages the workspace can still send today.
+     *
+     * The daily limit on the account and the monthly plan allowance both
+     * apply, so a plan cap can stop a campaign before the day is over.
      */
     public function remaining(Profile $profile): int
     {
-        $limit = (int) ($profile->user?->whatsapp_daily_limit ?? 0);
-
-        if ($limit <= 0) {
-            return PHP_INT_MAX;
-        }
+        $account = $profile->user;
+        $limit = (int) $account->whatsapp_daily_limit;
 
         $sentToday = $profile->whatsappMessages()
             ->where('direction', 'outbound')
@@ -23,7 +23,10 @@ class WhatsAppSendingBudget
             ->whereDate('created_at', now()->toDateString())
             ->count();
 
-        return max(0, $limit - $sentToday);
+        $dailyRemaining = $limit <= 0 ? PHP_INT_MAX : max(0, $limit - $sentToday);
+        $monthlyRemaining = app(UsageMeter::class)->remaining($account, 'whatsapp_message') ?? PHP_INT_MAX;
+
+        return min($dailyRemaining, $monthlyRemaining);
     }
 
     /**
@@ -39,6 +42,6 @@ class WhatsAppSendingBudget
      */
     public function limit(Profile $profile): int
     {
-        return (int) ($profile->user?->whatsapp_daily_limit ?? 0);
+        return (int) $profile->user->whatsapp_daily_limit;
     }
 }

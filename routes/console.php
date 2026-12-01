@@ -14,3 +14,5 @@ Schedule::command('twitter:sync-mentions')->everyFiveMinutes()->withoutOverlappi
 Schedule::command('twitter:publish-scheduled')->everyMinute()->withoutOverlapping();
 Schedule::command('whatsapp:send-scheduled-campaigns')->everyMinute()->withoutOverlapping();
 Schedule::command('whatsapp:run-flows')->everyMinute()->withoutOverlapping();
+Schedule::command('email:send-scheduled')->everyMinute()->withoutOverlapping();
+Schedule::command('email:run-sequences')->everyMinute()->withoutOverlapping();

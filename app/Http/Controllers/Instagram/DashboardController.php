@@ -8,6 +8,7 @@ use App\Models\AutomationFlow;
 use App\Models\AutomationPause;
 use App\Models\InstagramAutomation;
 use App\Models\InstagramMessage;
+use App\Services\MetaOAuth;
 use App\Support\Automations\FlowAnalytics;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -28,6 +29,16 @@ class DashboardController extends Controller
         $automationRows = $profile->instagramAutomations()->whereIn('key', array_keys(InstagramAutomation::DEFAULTS))->get()->keyBy('key')->all();
         $keywordRules = $profile->instagramAutomations()->where('key', 'keyword')->get();
         $flows = $profile->automationFlows()->where('platform', 'instagram')->get();
+
+        $ruleReplies = $profile->automationActivities()
+            ->where('tool', 'instagram')
+            ->where('automation_key', 'keyword')
+            ->where('status', AutomationActivity::STATUS_SENT)
+            ->where('created_at', '>=', now()->subDays(30))
+            ->whereNotNull('rule_name')
+            ->selectRaw('rule_name, COUNT(*) as total')
+            ->groupBy('rule_name')
+            ->pluck('total', 'rule_name');
 
         $messages = $profile->instagramMessages()
             ->where('channel', 'messenger')
@@ -66,6 +77,8 @@ class DashboardController extends Controller
                 'has_token' => filled($account->instagram_access_token),
                 'webhook_url' => route('webhooks.instagram'),
                 'graph_version' => (string) (setting('instagram_graph_version') ?: 'v21.0'),
+                'oauth_available' => app(MetaOAuth::class)->isConfigured(),
+                'connect_url' => route('meta.connect'),
             ],
             'automations' => collect(InstagramAutomation::DEFAULTS)
                 ->map(function (array $definition, string $key) use ($automationRows): array {
@@ -83,14 +96,26 @@ class DashboardController extends Controller
                 ->values()
                 ->all(),
             'keywordRules' => $keywordRules
+                ->sortBy([['priority', 'desc'], ['id', 'asc']])
                 ->map(fn (InstagramAutomation $rule): array => [
                     'id' => $rule->id,
                     'name' => $rule->name,
                     'keywords' => $rule->keywords,
+                    'match_mode' => $rule->match_mode ?: 'contains',
+                    'priority' => (int) $rule->priority,
+                    'cooldown_minutes' => (int) $rule->cooldown_minutes,
+                    'replies_30d' => (int) ($ruleReplies[$rule->name] ?? 0),
                     'message' => $rule->message,
                     'is_enabled' => $rule->is_enabled,
                 ])
+                ->values()
                 ->all(),
+            'quietHours' => [
+                'enabled' => (bool) $profile->automation_quiet_hours_enabled,
+                'start' => (string) ($profile->automation_quiet_start ?: '22:00'),
+                'end' => (string) ($profile->automation_quiet_end ?: '08:00'),
+                'timezone' => $profile->timezone ?: (string) config('app.timezone'),
+            ],
             'flows' => $flows->map->payload()->all(),
             'flowTriggers' => AutomationFlow::triggersFor('instagram'),
             'flowStats' => app(FlowAnalytics::class)->forFlows($flows),

@@ -163,6 +163,13 @@ function statusClass(status: string): string {
                     {{ item.detail }}
                 </p>
             </div>
+
+            <a
+                href="/settings/automations"
+                class="inline-flex text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
+            >
+                Automation actions: capture leads, email me, send a webhook →
+            </a>
         </CardContent>
     </Card>
 </template>

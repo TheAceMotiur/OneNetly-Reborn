@@ -14,10 +14,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $key
  * @property string|null $name
  * @property string|null $keywords
+ * @property string $match_mode
+ * @property int $priority
+ * @property int $cooldown_minutes
  * @property string|null $message
  * @property bool $is_enabled
  */
-#[Fillable(['profile_id', 'key', 'name', 'keywords', 'message', 'is_enabled'])]
+#[Fillable(['profile_id', 'key', 'name', 'keywords', 'match_mode', 'priority', 'cooldown_minutes', 'message', 'is_enabled'])]
 class InstagramAutomation extends Model
 {
     /** @use HasFactory<InstagramAutomationFactory> */
@@ -85,6 +88,8 @@ class InstagramAutomation extends Model
     {
         return [
             'is_enabled' => 'boolean',
+            'priority' => 'integer',
+            'cooldown_minutes' => 'integer',
         ];
     }
 }

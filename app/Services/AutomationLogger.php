@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AutomationActivity;
 use App\Models\Profile;
 use Illuminate\Support\Str;
 
@@ -27,5 +28,9 @@ class AutomationLogger
             'step_index' => $context['step_index'] ?? null,
             'option_label' => $context['option_label'] ?? null,
         ]);
+
+        if ($status === AutomationActivity::STATUS_SENT) {
+            app(AutomationActions::class)->handle($profile, $tool, $key, $context);
+        }
     }
 }

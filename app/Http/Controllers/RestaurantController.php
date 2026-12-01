@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -194,6 +195,10 @@ class RestaurantController extends Controller
             'reservation_max_party' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'reservation_auto_confirm' => ['sometimes', 'boolean'],
             'reservation_reminder_hours' => ['sometimes', 'integer', 'min:0', 'max:72'],
+            'reservation_min_notice_hours' => ['sometimes', 'integer', 'min:0', 'max:168'],
+            'reservation_max_days_ahead' => ['sometimes', 'integer', 'min:1', 'max:365'],
+            'reservation_slot_interval_minutes' => ['sometimes', 'integer', Rule::in([15, 30, 45, 60, 90, 120])],
+            'blackout_dates' => ['nullable', 'string', 'max:2000'],
         ]);
 
         $profile->update([
@@ -216,6 +221,10 @@ class RestaurantController extends Controller
             ...(isset($data['reservation_max_party']) ? ['reservation_max_party' => (int) $data['reservation_max_party']] : []),
             ...(isset($data['reservation_auto_confirm']) ? ['reservation_auto_confirm' => (bool) $data['reservation_auto_confirm']] : []),
             ...(isset($data['reservation_reminder_hours']) ? ['reservation_reminder_hours' => (int) $data['reservation_reminder_hours']] : []),
+            ...(isset($data['reservation_min_notice_hours']) ? ['reservation_min_notice_hours' => (int) $data['reservation_min_notice_hours']] : []),
+            ...(isset($data['reservation_max_days_ahead']) ? ['reservation_max_days_ahead' => (int) $data['reservation_max_days_ahead']] : []),
+            ...(isset($data['reservation_slot_interval_minutes']) ? ['reservation_slot_interval_minutes' => (int) $data['reservation_slot_interval_minutes']] : []),
+            ...(array_key_exists('blackout_dates', $data) ? ['reservation_blackout_dates' => $this->parseBlackoutDates($data['blackout_dates'] ?? null)] : []),
         ]);
 
         app(AuditLogger::class)->log($profile, 'settings.updated', __('Restaurant settings updated.'));
@@ -244,6 +253,39 @@ class RestaurantController extends Controller
         ]);
 
         return back();
+    }
+
+    /**
+     * Turn the submitted block-out list into a clean list of dates.
+     *
+     * @return list<string>|null
+     */
+    private function parseBlackoutDates(?string $value): ?array
+    {
+        if (blank($value)) {
+            return null;
+        }
+
+        $dates = preg_split('/[\s,;]+/', trim($value)) ?: [];
+        $clean = [];
+
+        foreach ($dates as $date) {
+            if ($date === '') {
+                continue;
+            }
+
+            $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+
+            if ($parsed === false || $parsed->format('Y-m-d') !== $date) {
+                throw ValidationException::withMessages([
+                    'blackout_dates' => __('Use dates in YYYY-MM-DD format, one per line.'),
+                ]);
+            }
+
+            $clean[] = $date;
+        }
+
+        return array_values(array_unique($clean)) ?: null;
     }
 
     /**
@@ -323,6 +365,11 @@ class RestaurantController extends Controller
             'reservation_max_party' => $profile->reservation_max_party,
             'reservation_auto_confirm' => $profile->reservation_auto_confirm,
             'reservation_reminder_hours' => $profile->reservation_reminder_hours,
+            'reservation_min_notice_hours' => $profile->reservation_min_notice_hours,
+            'reservation_max_days_ahead' => $profile->reservation_max_days_ahead,
+            'reservation_slot_interval_minutes' => $profile->reservation_slot_interval_minutes,
+            'reservation_blackout_dates' => $profile->reservation_blackout_dates ?? [],
+            'reservation_blackout_dates_text' => implode("\n", $profile->reservation_blackout_dates ?? []),
             'opening_hours' => $profile->opening_hours,
             'timezone' => $profile->timezone,
             'is_published' => $profile->is_published,

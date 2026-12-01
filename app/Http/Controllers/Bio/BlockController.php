@@ -7,6 +7,7 @@ use App\Models\ProfileBlock;
 use App\Services\BioPageAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -29,6 +30,7 @@ class BlockController extends Controller
                 'type' => $block->type,
                 'content' => $block->content,
                 'media_url' => $block->media_url,
+                'ends_at' => $block->ends_at?->toIso8601String(),
                 'embed_url' => $block->embedUrl(),
                 'is_active' => $block->is_active,
             ])->all(),
@@ -124,7 +126,7 @@ class BlockController extends Controller
     /**
      * Validate the content of a block.
      *
-     * @return array{type: string, content: string|null, media_url: string|null}
+     * @return array{type: string, content: string|null, media_url: string|null, ends_at: Carbon|null}
      */
     private function validateBlock(Request $request): array
     {
@@ -133,12 +135,20 @@ class BlockController extends Controller
         $data = $request->validate([
             'type' => ['required', 'string', Rule::in(array_keys(ProfileBlock::TYPES))],
             'content' => [
-                Rule::requiredIf(fn (): bool => in_array($type, [ProfileBlock::TYPE_HEADING, ProfileBlock::TYPE_TEXT], true)),
+                Rule::requiredIf(fn (): bool => in_array($type, [
+                    ProfileBlock::TYPE_HEADING,
+                    ProfileBlock::TYPE_TEXT,
+                    ProfileBlock::TYPE_COUNTDOWN,
+                ], true)),
                 'nullable', 'string', 'max:2000',
             ],
             'media_url' => [
                 Rule::requiredIf(fn (): bool => in_array($type, [ProfileBlock::TYPE_IMAGE, ProfileBlock::TYPE_VIDEO], true)),
                 'nullable', 'string', 'max:2048', 'url:http,https',
+            ],
+            'ends_at' => [
+                Rule::requiredIf(fn (): bool => $type === ProfileBlock::TYPE_COUNTDOWN),
+                'nullable', 'date',
             ],
         ]);
 
@@ -146,6 +156,9 @@ class BlockController extends Controller
             'type' => $data['type'],
             'content' => $data['content'] ?? null,
             'media_url' => $data['media_url'] ?? null,
+            'ends_at' => $type === ProfileBlock::TYPE_COUNTDOWN && filled($data['ends_at'] ?? null)
+                ? Carbon::parse($data['ends_at'])
+                : null,
         ];
     }
 }

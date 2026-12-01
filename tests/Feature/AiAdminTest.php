@@ -18,7 +18,7 @@ test('the admin dashboard summarises AI usage and spend', function () {
     ]);
     AiUsage::factory()->for($customer)->failed()->create([
         'feature' => 'inbox_reply',
-        'provider' => 'openrouter',
+        'provider' => 'google',
     ]);
 
     app(SettingsService::class)->set('ai_budget_usd', '10');

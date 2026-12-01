@@ -15,6 +15,8 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int $profile_id
+ * @property string $channel
+ * @property string|null $contact_handle
  * @property string $contact_phone
  * @property string|null $contact_name
  * @property string $status
@@ -29,8 +31,9 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  */
 #[Fillable([
-    'profile_id', 'contact_phone', 'contact_name', 'status', 'priority', 'assigned_to',
-    'is_archived', 'is_pinned', 'unread_count', 'last_message_at', 'snoozed_until',
+    'profile_id', 'channel', 'contact_handle', 'contact_phone', 'contact_name', 'status',
+    'priority', 'assigned_to', 'is_archived', 'is_pinned', 'unread_count',
+    'last_message_at', 'snoozed_until',
 ])]
 class WhatsAppConversation extends Model
 {
@@ -115,16 +118,26 @@ class WhatsAppConversation extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(WhatsAppMessage::class, 'contact_phone', 'contact_phone')
-            ->where('profile_id', $this->profile_id);
+            ->where('profile_id', $this->profile_id)
+            ->where('channel', $this->channel);
     }
 
     /**
      * Keep the conversation row in step with the latest message.
      */
-    public static function record(Profile $profile, string $phone, ?string $name = null, bool $inbound = false): self
-    {
-        $conversation = $profile->whatsappConversations()->firstOrNew(['contact_phone' => $phone]);
+    public static function record(
+        Profile $profile,
+        string $phone,
+        ?string $name = null,
+        bool $inbound = false,
+        string $channel = 'whatsapp',
+    ): self {
+        $conversation = $profile->whatsappConversations()->firstOrNew([
+            'channel' => $channel,
+            'contact_handle' => $phone,
+        ]);
 
+        $conversation->contact_phone = $phone;
         $conversation->last_message_at = now();
 
         if (filled($name) && blank($conversation->contact_name)) {
@@ -167,6 +180,7 @@ class WhatsAppConversation extends Model
     protected function casts(): array
     {
         return [
+            'channel' => 'string',
             'is_archived' => 'boolean',
             'is_pinned' => 'boolean',
             'unread_count' => 'integer',

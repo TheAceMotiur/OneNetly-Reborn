@@ -5,16 +5,10 @@ use App\Services\SettingsService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
-function enableAi(string $provider = 'google'): void
+function enableAi(): void
 {
-    app(SettingsService::class)->setMany([
-        'ai_enabled' => true,
-        'ai_provider' => $provider,
-        'google_ai_api_key' => $provider === 'google' ? 'google-key' : '',
-        'google_ai_model' => 'gemini-2.5-flash',
-        'openrouter_api_key' => $provider === 'openrouter' ? 'router-key' : '',
-        'openrouter_model' => 'google/gemini-2.5-flash',
-    ]);
+    app(SettingsService::class)->setMany(['ai_enabled' => true]);
+    aiKey('google-key', ['gemini-2.5-flash']);
 }
 
 test('the assistant flag is shared only once it is enabled', function () {
@@ -59,7 +53,7 @@ test('google ai studio receives the prompt and returns the text', function () {
         ]),
     ]);
 
-    enableAi('google');
+    enableAi();
 
     $this->actingAs(User::factory()->create())
         ->postJson(route('ai.assist'), [
@@ -79,16 +73,17 @@ test('google ai studio receives the prompt and returns the text', function () {
         && str_contains((string) $request['contents'][0]['parts'][0]['text'], 'Ada'));
 });
 
-test('openrouter receives the prompt with its bearer token', function () {
+test('the key uses the model selected for it', function () {
     Http::fake([
-        'openrouter.ai/*' => Http::response([
-            'choices' => [
-                ['message' => ['content' => 'Our lunch menu is ready.']],
+        'generativelanguage.googleapis.com/*' => Http::response([
+            'candidates' => [
+                ['content' => ['parts' => [['text' => 'Our lunch menu is ready.']]]],
             ],
         ]),
     ]);
 
-    enableAi('openrouter');
+    app(SettingsService::class)->setMany(['ai_enabled' => true]);
+    aiKey('google-key', ['gemini-2.5-pro']);
 
     $this->actingAs(User::factory()->create())
         ->postJson(route('ai.assist'), [
@@ -98,21 +93,21 @@ test('openrouter receives the prompt with its bearer token', function () {
         ->assertOk()
         ->assertJson(['text' => 'Our lunch menu is ready.']);
 
-    Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer router-key')
-        && $request['model'] === 'google/gemini-2.5-flash'
-        && $request['messages'][0]['role'] === 'system'
-        && $request['messages'][1]['role'] === 'user');
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'models/gemini-2.5-pro:generateContent')
+        && $request->hasHeader('x-goog-api-key', 'google-key')
+        && $request['systemInstruction']['parts'][0]['text'] !== ''
+        && $request['contents'][0]['parts'][0]['text'] !== '');
 });
 
-test('only the selected provider is called', function () {
+test('only the models selected for a key are called', function () {
     Http::fake([
-        'openrouter.ai/*' => Http::response([
-            'choices' => [['message' => ['content' => 'From OpenRouter.']]],
+        'generativelanguage.googleapis.com/*' => Http::response([
+            'candidates' => [['content' => ['parts' => [['text' => 'From the chosen model.']]]]],
         ]),
-        'generativelanguage.googleapis.com/*' => Http::response(['candidates' => []]),
     ]);
 
-    enableAi('openrouter');
+    app(SettingsService::class)->setMany(['ai_enabled' => true]);
+    aiKey('google-key', ['gemini-2.5-pro', 'gemini-2.0-flash']);
 
     $this->actingAs(User::factory()->create())
         ->postJson(route('ai.assist'), [
@@ -120,9 +115,10 @@ test('only the selected provider is called', function () {
             'instruction' => 'Write a bio',
         ])
         ->assertOk()
-        ->assertJson(['text' => 'From OpenRouter.']);
+        ->assertJson(['text' => 'From the chosen model.']);
 
-    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'generativelanguage.googleapis.com'));
+    Http::assertSentCount(1);
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'models/gemini-2.5-pro:generateContent'));
 });
 
 test('an email draft is split into a subject and a body', function () {
@@ -134,7 +130,7 @@ test('an email draft is split into a subject and a body', function () {
         ]),
     ]);
 
-    enableAi('google');
+    enableAi();
 
     $this->actingAs(User::factory()->create())
         ->postJson(route('ai.assist'), [
@@ -157,7 +153,7 @@ test('the daily limit stops further requests', function () {
         ]),
     ]);
 
-    enableAi('google');
+    enableAi();
     app(SettingsService::class)->set('ai_daily_limit', 1);
 
     $user = User::factory()->create();
@@ -181,7 +177,7 @@ test('administrators are not capped by the daily limit', function () {
         ]),
     ]);
 
-    enableAi('google');
+    enableAi();
     app(SettingsService::class)->set('ai_daily_limit', 1);
 
     $admin = User::factory()->create(['is_admin' => true]);
@@ -200,7 +196,7 @@ test('a provider failure returns a readable error', function () {
         'generativelanguage.googleapis.com/*' => Http::response(['error' => ['code' => 400]], 400),
     ]);
 
-    enableAi('google');
+    enableAi();
 
     $this->actingAs(User::factory()->create())
         ->postJson(route('ai.assist'), [
@@ -212,7 +208,7 @@ test('a provider failure returns a readable error', function () {
 });
 
 test('unsupported features and empty instructions are rejected', function () {
-    enableAi('google');
+    enableAi();
 
     $this->actingAs(User::factory()->create())
         ->postJson(route('ai.assist'), [

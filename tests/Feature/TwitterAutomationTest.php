@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\PurchaseStatus;
+use App\Models\AutomationActivity;
 use App\Models\Plan;
 use App\Models\Profile;
 use App\Models\Purchase;
@@ -9,6 +10,7 @@ use App\Models\TwitterMention;
 use App\Models\TwitterPost;
 use App\Models\User;
 use App\Services\SettingsService;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
@@ -423,4 +425,149 @@ test('an expired access token is refreshed before publishing', function () {
 
     Http::assertSent(fn ($request) => str_contains($request->url(), '/2/tweets')
         && $request->hasHeader('Authorization', 'Bearer refreshed-token'));
+});
+
+test('twitter keyword rules respect priority and match mode', function () {
+    Http::fake([
+        'api.x.com/2/users/*/mentions*' => Http::response([
+            'data' => [[
+                'id' => 'mention_rule',
+                'text' => 'Send the lunch menu please',
+                'author_id' => 'author_rule',
+                'created_at' => '2026-12-01T10:00:00Z',
+            ]],
+            'includes' => ['users' => [['id' => 'author_rule', 'username' => 'ada']]],
+        ]),
+        'api.x.com/2/tweets' => Http::response(['data' => ['id' => 'reply_rule']]),
+    ]);
+
+    $profile = twitterProfile();
+
+    TwitterAutomation::factory()->for($profile)->create([
+        'key' => 'keyword',
+        'name' => 'General',
+        'keywords' => 'menu',
+        'message' => 'General menu.',
+        'match_mode' => 'contains',
+        'priority' => 0,
+        'is_enabled' => true,
+    ]);
+
+    TwitterAutomation::factory()->for($profile)->create([
+        'key' => 'keyword',
+        'name' => 'Lunch',
+        'keywords' => 'lunch',
+        'message' => 'Lunch menu.',
+        'match_mode' => 'contains',
+        'priority' => 10,
+        'is_enabled' => true,
+    ]);
+
+    $this->artisan('twitter:sync-mentions')->assertSuccessful();
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/2/tweets')
+        && $request->method() === 'POST'
+        && $request['text'] === 'Lunch menu.');
+});
+
+test('twitter quiet hours pause mention replies and record why', function () {
+    Http::fake([
+        'api.x.com/2/users/*/mentions*' => Http::response([
+            'data' => [[
+                'id' => 'mention_quiet',
+                'text' => 'Can I see the menu?',
+                'author_id' => 'author_quiet',
+                'created_at' => '2026-12-01T10:00:00Z',
+            ]],
+            'includes' => ['users' => [['id' => 'author_quiet', 'username' => 'grace']]],
+        ]),
+        'api.x.com/2/tweets' => Http::response(['data' => ['id' => 'reply_quiet']]),
+    ]);
+
+    $profile = twitterProfile([
+        'timezone' => 'UTC',
+        'automation_quiet_hours_enabled' => true,
+        'automation_quiet_start' => '22:00',
+        'automation_quiet_end' => '08:00',
+    ]);
+
+    TwitterAutomation::factory()->for($profile)->keyword()->create();
+
+    $this->travelTo(Carbon::parse('2026-12-01 23:00', 'UTC'));
+
+    $this->artisan('twitter:sync-mentions')->assertSuccessful();
+
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), '/2/tweets')
+        && $request->method() === 'POST');
+
+    expect(TwitterMention::query()->where('tweet_id', 'mention_quiet')->first()?->replied)->toBeFalse();
+
+    $activity = AutomationActivity::query()
+        ->where('tool', 'twitter')
+        ->where('status', AutomationActivity::STATUS_SKIPPED)
+        ->first();
+
+    expect($activity?->detail)->toContain('Quiet hours');
+});
+
+test('owners can save twitter rule controls, quiet hours and preview a message', function () {
+    Http::fake();
+
+    $owner = User::factory()->withAllTools()->create();
+    $profile = twitterProfile(['user_id' => $owner->id]);
+
+    $this->actingAs($owner)
+        ->post(route('twitter.automations.keywords.store', ['restaurant' => $profile->username]), [
+            'name' => 'Lunch',
+            'keywords' => 'lunch, menu',
+            'message' => 'Our lunch menu is ready.',
+            'match_mode' => 'starts_with',
+            'priority' => 5,
+            'cooldown_minutes' => 45,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $rule = $profile->twitterAutomations()->where('key', 'keyword')->first();
+
+    expect($rule?->match_mode)->toBe('starts_with')
+        ->and($rule?->priority)->toBe(5)
+        ->and($rule?->cooldown_minutes)->toBe(45);
+
+    $this->actingAs($owner)
+        ->put(route('twitter.automations.quiet-hours.update', ['restaurant' => $profile->username]), [
+            'enabled' => true,
+            'start' => '21:30',
+            'end' => '09:00',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $profile->refresh();
+
+    expect($profile->automation_quiet_hours_enabled)->toBeTrue()
+        ->and($profile->automation_quiet_start)->toBe('21:30')
+        ->and($profile->automation_quiet_end)->toBe('09:00');
+
+    $this->actingAs($owner)
+        ->post(route('twitter.automations.test', ['restaurant' => $profile->username]), [
+            'message' => 'lunch menu please',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    Http::assertNothingSent();
+
+    expect(json_encode(session('inertia.flash_data')))->toContain('Lunch');
+
+    $this->actingAs($owner)
+        ->post(route('twitter.automations.keywords.store', ['restaurant' => $profile->username]), [
+            'name' => 'Broken',
+            'keywords' => 'menu',
+            'message' => 'Hello',
+            'match_mode' => 'fuzzy',
+            'priority' => 500,
+            'cooldown_minutes' => 5000,
+        ])
+        ->assertSessionHasErrors(['match_mode', 'priority', 'cooldown_minutes']);
 });

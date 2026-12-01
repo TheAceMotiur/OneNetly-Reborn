@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from '@lucide/vue';
+import { ref } from 'vue';
+import GatewayTestButton from '@/components/admin/GatewayTestButton.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -17,11 +19,6 @@ type SettingsValues = {
     announcement_message: string | null;
     announcement_tone: string;
     ai_enabled: boolean;
-    ai_provider: string;
-    google_ai_api_key: string | null;
-    google_ai_model: string | null;
-    openrouter_api_key: string | null;
-    openrouter_model: string | null;
     ai_daily_limit: number | null;
     ai_limit_free: number | null;
     ai_limit_pro: number | null;
@@ -41,9 +38,24 @@ type SettingsValues = {
     language_bengali_enabled: boolean;
     language_spanish_enabled: boolean;
     payments_enabled: boolean;
-    paypal_email: string | null;
-    paypal_me_username: string | null;
+    paypal_client_id: string | null;
+    paypal_client_secret: string | null;
+    paypal_webhook_id: string | null;
+    paypal_environment: string;
     payment_note: string | null;
+    stripe_enabled: boolean;
+    stripe_secret_key: string | null;
+    stripe_webhook_secret: string | null;
+    square_enabled: boolean;
+    square_access_token: string | null;
+    square_location_id: string | null;
+    square_environment: string;
+    square_webhook_signature_key: string | null;
+    paddle_enabled: boolean;
+    paddle_api_key: string | null;
+    paddle_webhook_secret: string | null;
+    paddle_environment: string;
+    paddle_client_token: string | null;
     custom_domains_enabled: boolean;
     analytics_enabled: boolean;
     adsense_enabled: boolean;
@@ -61,10 +73,12 @@ type SettingsValues = {
     textbee_webhook_secret: string | null;
     whatsapp_enabled: boolean;
     whatsapp_api_version: string;
+    whatsapp_config_id: string | null;
     whatsapp_verify_token: string | null;
     whatsapp_app_secret: string | null;
     facebook_enabled: boolean;
     facebook_graph_version: string;
+    facebook_app_id: string | null;
     facebook_verify_token: string | null;
     facebook_app_secret: string | null;
     instagram_enabled: boolean;
@@ -78,9 +92,8 @@ type SettingsValues = {
 
 type AiCredentialRow = {
     id: number;
-    provider: string;
     label: string | null;
-    model: string | null;
+    models: string[];
     masked_key: string;
     is_frozen: boolean;
     frozen_until: string | null;
@@ -90,8 +103,15 @@ type AiCredentialRow = {
     position: number;
 };
 
+type AiModelOption = {
+    id: string;
+    label: string;
+    description: string | null;
+};
+
 const props = defineProps<{
     groups: Record<string, { label: string; description: string }>;
+    activeGroup: string;
     settings: SettingsValues;
     aiCredentials: AiCredentialRow[];
     mailPasswordSet: boolean;
@@ -104,8 +124,13 @@ const props = defineProps<{
     instagramVerifyTokenSet: boolean;
     instagramAppSecretSet: boolean;
     twitterClientSecretSet: boolean;
-    googleAiKeySet: boolean;
-    openRouterKeySet: boolean;
+    stripeSecretSet: boolean;
+    stripeWebhookSet: boolean;
+    squareTokenSet: boolean;
+    squareSignatureKeySet: boolean;
+    paddleApiKeySet: boolean;
+    paddleWebhookSet: boolean;
+    paypalClientSecretSet: boolean;
 }>();
 
 defineOptions({
@@ -126,12 +151,6 @@ const form = useForm({
     announcement_message: props.settings.announcement_message ?? '',
     announcement_tone: props.settings.announcement_tone ?? 'info',
     ai_enabled: Boolean(props.settings.ai_enabled),
-    ai_provider: props.settings.ai_provider ?? 'google',
-    google_ai_api_key: '',
-    google_ai_model: props.settings.google_ai_model ?? 'gemini-2.5-flash',
-    openrouter_api_key: '',
-    openrouter_model:
-        props.settings.openrouter_model ?? 'google/gemini-2.5-flash',
     ai_daily_limit: props.settings.ai_daily_limit ?? 40,
     ai_limit_free: props.settings.ai_limit_free ?? '',
     ai_limit_pro: props.settings.ai_limit_pro ?? 120,
@@ -151,9 +170,24 @@ const form = useForm({
     language_bengali_enabled: Boolean(props.settings.language_bengali_enabled),
     language_spanish_enabled: Boolean(props.settings.language_spanish_enabled),
     payments_enabled: Boolean(props.settings.payments_enabled),
-    paypal_email: props.settings.paypal_email ?? '',
-    paypal_me_username: props.settings.paypal_me_username ?? '',
+    paypal_client_id: props.settings.paypal_client_id ?? '',
+    paypal_client_secret: '',
+    paypal_webhook_id: props.settings.paypal_webhook_id ?? '',
+    paypal_environment: props.settings.paypal_environment ?? 'sandbox',
     payment_note: props.settings.payment_note ?? '',
+    stripe_enabled: Boolean(props.settings.stripe_enabled),
+    stripe_secret_key: '',
+    stripe_webhook_secret: '',
+    square_enabled: Boolean(props.settings.square_enabled),
+    square_access_token: '',
+    square_location_id: props.settings.square_location_id ?? '',
+    square_environment: props.settings.square_environment ?? 'sandbox',
+    square_webhook_signature_key: '',
+    paddle_enabled: Boolean(props.settings.paddle_enabled),
+    paddle_api_key: '',
+    paddle_webhook_secret: '',
+    paddle_environment: props.settings.paddle_environment ?? 'sandbox',
+    paddle_client_token: props.settings.paddle_client_token ?? '',
     custom_domains_enabled: Boolean(props.settings.custom_domains_enabled),
     analytics_enabled: Boolean(props.settings.analytics_enabled),
     adsense_enabled: Boolean(props.settings.adsense_enabled),
@@ -171,10 +205,12 @@ const form = useForm({
     textbee_webhook_secret: '',
     whatsapp_enabled: Boolean(props.settings.whatsapp_enabled),
     whatsapp_api_version: props.settings.whatsapp_api_version ?? 'v21.0',
+    whatsapp_config_id: props.settings.whatsapp_config_id ?? '',
     whatsapp_verify_token: '',
     whatsapp_app_secret: '',
     facebook_enabled: Boolean(props.settings.facebook_enabled),
     facebook_graph_version: props.settings.facebook_graph_version ?? 'v21.0',
+    facebook_app_id: props.settings.facebook_app_id ?? '',
     facebook_verify_token: '',
     facebook_app_secret: '',
     instagram_enabled: Boolean(props.settings.instagram_enabled),
@@ -187,16 +223,82 @@ const form = useForm({
 });
 
 const credentialForm = useForm({
-    provider: 'google',
     label: '',
-    model: '',
     api_key: '',
+    models: [] as string[],
 });
+
+const availableModels = ref<AiModelOption[]>([]);
+const modelsLoading = ref(false);
+const modelsError = ref('');
+
+function csrfToken(): string {
+    return (
+        document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')
+            ?.content ?? ''
+    );
+}
+
+async function fetchModels(): Promise<void> {
+    modelsError.value = '';
+    modelsLoading.value = true;
+
+    try {
+        const response = await fetch('/admin/ai-credentials/models', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': csrfToken(),
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({ api_key: credentialForm.api_key }),
+        });
+
+        const data = (await response.json()) as {
+            models?: AiModelOption[];
+            message?: string;
+        };
+
+        if (!response.ok) {
+            modelsError.value = data.message ?? 'Google rejected that key.';
+
+            return;
+        }
+
+        availableModels.value = data.models ?? [];
+
+        const known = availableModels.value.map((model) => model.id);
+        credentialForm.models = credentialForm.models.filter((model) =>
+            known.includes(model),
+        );
+
+        if (credentialForm.models.length === 0 && known.length === 1) {
+            credentialForm.models = known;
+        }
+    } catch {
+        modelsError.value = 'Google could not be reached. Try again.';
+    } finally {
+        modelsLoading.value = false;
+    }
+}
+
+function toggleModel(id: string): void {
+    credentialForm.models = credentialForm.models.includes(id)
+        ? credentialForm.models.filter((model) => model !== id)
+        : [...credentialForm.models, id];
+}
 
 function addCredential(): void {
     credentialForm.post('/admin/ai-credentials', {
         preserveScroll: true,
-        onSuccess: () => credentialForm.reset('label', 'model', 'api_key'),
+        onSuccess: () => {
+            credentialForm.reset('label', 'api_key');
+            credentialForm.models = [];
+            availableModels.value = [];
+            modelsError.value = '';
+        },
     });
 }
 
@@ -243,8 +345,8 @@ function save(): void {
     >
         <div class="flex flex-wrap items-start justify-between gap-3">
             <Heading
-                title="Settings"
-                description="Control branding, payments, features, email and more from one place"
+                :title="`Settings · ${props.groups[props.activeGroup]?.label ?? 'General'}`"
+                :description="props.groups[props.activeGroup]?.description ?? ''"
             />
             <Button type="submit" :disabled="form.processing">
                 <Save class="size-4" />
@@ -253,7 +355,7 @@ function save(): void {
         </div>
 
         <div class="grid items-start gap-6 lg:grid-cols-2">
-            <Card>
+            <Card v-if="props.activeGroup === 'general'">
                 <CardHeader>
                     <CardTitle class="text-base">
                         {{ props.groups.general.label }}
@@ -316,7 +418,7 @@ function save(): void {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card v-if="props.activeGroup === 'platform'">
                 <CardHeader>
                     <CardTitle class="text-base">
                         {{ props.groups.platform.label }}
@@ -379,7 +481,7 @@ function save(): void {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card v-if="props.activeGroup === 'ai'">
                 <CardHeader>
                     <CardTitle class="text-base">
                         {{ props.groups.ai.label }}
@@ -414,11 +516,86 @@ function save(): void {
                                 API keys and order
                             </p>
                             <p class="text-sm text-muted-foreground">
-                                Keys are tried from top to bottom. When one runs
-                                out of provider quota it sleeps for 24 hours and
-                                the next key answers.
+                                Keys are tried from top to bottom. Each key uses
+                                its first selected model, falls back to its other
+                                models, and sleeps for 24 hours once every model
+                                on it reaches its quota. Then the next key
+                                answers.
                             </p>
                         </div>
+
+                        <details class="rounded-md border px-3 py-2">
+                            <summary class="cursor-pointer text-sm font-medium">
+                                How to get a Google AI Studio API key
+                            </summary>
+                            <ol
+                                class="mt-3 list-decimal space-y-2 pl-5 text-sm text-muted-foreground"
+                            >
+                                <li>
+                                    Sign in at
+                                    <a
+                                        href="https://aistudio.google.com/apikey"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="font-medium text-foreground underline underline-offset-4"
+                                    >
+                                        Google AI Studio → API keys
+                                    </a>
+                                    with the Google account that should own the
+                                    usage.
+                                </li>
+                                <li>
+                                    Accept the terms the first time you open
+                                    that page.
+                                </li>
+                                <li>
+                                    Click
+                                    <span class="font-medium text-foreground">
+                                        Create API key
+                                    </span>
+                                    and choose a Google Cloud project (create
+                                    one if the list is empty).
+                                </li>
+                                <li>
+                                    Copy the key that starts with
+                                    <code class="font-mono text-xs">AIza…</code>
+                                    — it is shown once, so store it somewhere
+                                    safe.
+                                </li>
+                                <li>
+                                    Paste it in the field below, click
+                                    <span class="font-medium text-foreground">
+                                        Fetch models
+                                    </span>
+                                    , tick the models the key may use (the first
+                                    tick is preferred) and click
+                                    <span class="font-medium text-foreground">
+                                        Add key
+                                    </span>
+                                    .
+                                </li>
+                                <li>
+                                    Repeat for each extra key, then use the
+                                    arrows to set the order keys are tried in.
+                                </li>
+                            </ol>
+                            <p class="mt-3 text-sm text-muted-foreground">
+                                Free keys carry daily quotas, and a model that
+                                runs out rests for 24 hours before it is used
+                                again. Billing and higher quotas are managed in
+                                the linked Google Cloud project. Full
+                                walkthrough:
+                                <a
+                                    href="https://ai.google.dev/gemini-api/docs/api-key"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="font-medium text-foreground underline underline-offset-4"
+                                >
+                                    Get a Gemini API key
+                                </a>
+                                .
+                            </p>
+                        </details>
 
                         <ul
                             v-if="props.aiCredentials.length"
@@ -433,11 +610,7 @@ function save(): void {
                                     {{ index + 1 }}
                                 </span>
                                 <span class="font-medium">
-                                    {{
-                                        credential.provider === 'google'
-                                            ? 'Google AI Studio'
-                                            : 'OpenRouter'
-                                    }}
+                                    Google AI Studio
                                 </span>
                                 <span
                                     v-if="credential.label"
@@ -451,10 +624,10 @@ function save(): void {
                                     {{ credential.masked_key }}
                                 </span>
                                 <span
-                                    v-if="credential.model"
+                                    v-if="credential.models.length"
                                     class="text-xs text-muted-foreground"
                                 >
-                                    {{ credential.model }}
+                                    {{ credential.models.join(' · ') }}
                                 </span>
                                 <span
                                     v-if="credential.is_frozen"
@@ -512,31 +685,11 @@ function save(): void {
                         </ul>
 
                         <p v-else class="text-sm text-muted-foreground">
-                            No keys yet. The two key fields below are used until
-                            you add one here.
+                            No keys yet. Add a Google AI Studio key below to
+                            turn the assistant on.
                         </p>
 
                         <div class="grid gap-3 sm:grid-cols-2">
-                            <div class="grid gap-2">
-                                <Label for="credential_provider">
-                                    Provider
-                                </Label>
-                                <select
-                                    id="credential_provider"
-                                    v-model="credentialForm.provider"
-                                    class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-                                >
-                                    <option value="google">
-                                        Google AI Studio
-                                    </option>
-                                    <option value="openrouter">
-                                        OpenRouter
-                                    </option>
-                                </select>
-                                <InputError
-                                    :message="credentialForm.errors.provider"
-                                />
-                            </div>
                             <div class="grid gap-2">
                                 <Label for="credential_label">Label</Label>
                                 <Input
@@ -549,21 +702,9 @@ function save(): void {
                                 />
                             </div>
                             <div class="grid gap-2">
-                                <Label for="credential_model">Model</Label>
-                                <Input
-                                    id="credential_model"
-                                    v-model="credentialForm.model"
-                                    placeholder="gemini-2.5-flash"
-                                />
-                                <p class="text-xs text-muted-foreground">
-                                    Blank uses the provider default.
-                                </p>
-                                <InputError
-                                    :message="credentialForm.errors.model"
-                                />
-                            </div>
-                            <div class="grid gap-2">
-                                <Label for="credential_key">API key</Label>
+                                <Label for="credential_key">
+                                    Google AI Studio API key
+                                </Label>
                                 <Input
                                     id="credential_key"
                                     v-model="credentialForm.api_key"
@@ -577,100 +718,81 @@ function save(): void {
                             </div>
                         </div>
 
+                        <div class="flex flex-wrap items-center gap-3">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                :disabled="
+                                    modelsLoading ||
+                                    credentialForm.api_key.trim() === ''
+                                "
+                                @click="fetchModels"
+                            >
+                                {{ modelsLoading ? 'Fetching…' : 'Fetch models' }}
+                            </Button>
+                            <span
+                                class="text-xs text-muted-foreground sm:max-w-md"
+                            >
+                                Fetch the models this key offers, then tick the
+                                ones it may use. The first ticked model is
+                                preferred.
+                            </span>
+                        </div>
+
+                        <p v-if="modelsError" class="text-sm text-destructive">
+                            {{ modelsError }}
+                        </p>
+
+                        <div
+                            v-if="availableModels.length"
+                            class="grid gap-2 sm:grid-cols-2"
+                        >
+                            <label
+                                v-for="model in availableModels"
+                                :key="model.id"
+                                class="flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm"
+                            >
+                                <input
+                                    type="checkbox"
+                                    class="mt-1"
+                                    :checked="
+                                        credentialForm.models.includes(model.id)
+                                    "
+                                    @change="toggleModel(model.id)"
+                                />
+                                <span class="space-y-0.5">
+                                    <span class="block font-medium">
+                                        {{ model.label }}
+                                    </span>
+                                    <span
+                                        class="block font-mono text-xs text-muted-foreground"
+                                    >
+                                        {{ model.id }}
+                                    </span>
+                                </span>
+                            </label>
+                        </div>
+
+                        <p v-else class="text-sm text-muted-foreground">
+                            Paste a key and fetch its models to choose from.
+                        </p>
+
+                        <InputError :message="credentialForm.errors.models" />
+
                         <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            :disabled="credentialForm.processing"
+                            :disabled="
+                                credentialForm.processing ||
+                                credentialForm.models.length === 0
+                            "
                             @click="addCredential"
                         >
                             <Plus class="size-4" />
                             Add key
                         </Button>
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="ai_provider">Provider</Label>
-                        <select
-                            id="ai_provider"
-                            v-model="form.ai_provider"
-                            class="h-9 w-full max-w-xs rounded-md border border-input bg-transparent px-3 text-sm"
-                        >
-                            <option value="google">
-                                Google AI Studio (Gemini)
-                            </option>
-                            <option value="openrouter">OpenRouter</option>
-                        </select>
-                        <p class="text-sm text-muted-foreground">
-                            Used only while the key rotation above is empty.
-                            Once keys are listed, their order decides which is
-                            tried first.
-                        </p>
-                        <InputError :message="form.errors.ai_provider" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="google_ai_api_key">
-                            Google AI Studio API key
-                        </Label>
-                        <Input
-                            id="google_ai_api_key"
-                            v-model="form.google_ai_api_key"
-                            type="password"
-                            autocomplete="new-password"
-                            :placeholder="
-                                props.googleAiKeySet
-                                    ? 'A key is saved — leave blank to keep it'
-                                    : 'Paste the key from Google AI Studio'
-                            "
-                        />
-                        <InputError :message="form.errors.google_ai_api_key" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="google_ai_model">Gemini model</Label>
-                        <Input
-                            id="google_ai_model"
-                            v-model="form.google_ai_model"
-                            placeholder="gemini-2.5-flash"
-                        />
-                        <p class="text-sm text-muted-foreground">
-                            Any model that supports generateContent. Leave blank
-                            to use gemini-2.5-flash.
-                        </p>
-                        <InputError :message="form.errors.google_ai_model" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="openrouter_api_key">
-                            OpenRouter API key
-                        </Label>
-                        <Input
-                            id="openrouter_api_key"
-                            v-model="form.openrouter_api_key"
-                            type="password"
-                            autocomplete="new-password"
-                            :placeholder="
-                                props.openRouterKeySet
-                                    ? 'A key is saved — leave blank to keep it'
-                                    : 'Paste the key from openrouter.ai/keys'
-                            "
-                        />
-                        <InputError :message="form.errors.openrouter_api_key" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="openrouter_model">OpenRouter model</Label>
-                        <Input
-                            id="openrouter_model"
-                            v-model="form.openrouter_model"
-                            placeholder="google/gemini-2.5-flash"
-                        />
-                        <p class="text-sm text-muted-foreground">
-                            Any OpenRouter model slug, such as
-                            google/gemini-2.5-flash or ~openai/gpt-latest.
-                        </p>
-                        <InputError :message="form.errors.openrouter_model" />
                     </div>
 
                     <div class="grid gap-2">
@@ -810,7 +932,7 @@ function save(): void {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card v-if="props.activeGroup === 'legal'">
                 <CardHeader>
                     <CardTitle class="text-base">
                         {{ props.groups.legal.label }}
@@ -900,7 +1022,7 @@ function save(): void {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card v-if="props.activeGroup === 'payments'">
                 <CardHeader>
                     <CardTitle class="text-base">
                         {{ props.groups.payments.label }}
@@ -929,39 +1051,6 @@ function save(): void {
                     <InputError :message="form.errors.payments_enabled" />
 
                     <div class="grid gap-2">
-                        <Label for="paypal_email">PayPal email</Label>
-                        <Input
-                            id="paypal_email"
-                            v-model="form.paypal_email"
-                            type="email"
-                            placeholder="you@example.com"
-                            autocomplete="off"
-                        />
-                        <p class="text-sm text-muted-foreground">
-                            The personal PayPal address that receives every plan
-                            payment. Leave blank to use the environment value.
-                        </p>
-                        <InputError :message="form.errors.paypal_email" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="paypal_me_username"
-                            >PayPal.me username</Label
-                        >
-                        <Input
-                            id="paypal_me_username"
-                            v-model="form.paypal_me_username"
-                            placeholder="your-paypal-username"
-                            autocomplete="off"
-                        />
-                        <p class="text-sm text-muted-foreground">
-                            Optional fallback. Used only when no PayPal email is
-                            set.
-                        </p>
-                        <InputError :message="form.errors.paypal_me_username" />
-                    </div>
-
-                    <div class="grid gap-2">
                         <Label for="payment_note">Payment instructions</Label>
                         <textarea
                             id="payment_note"
@@ -984,12 +1073,369 @@ function save(): void {
                         >
                             Plans
                         </a>
-                        page.
+                        page. Each gateway below has its own card, and “Test
+                        connection” checks the saved credentials with a
+                        read-only API call. Save your changes before testing.
                     </p>
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card v-if="props.activeGroup === 'payments'">
+                <CardHeader>
+                    <CardTitle class="text-base">PayPal</CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        PayPal Business checkout. Plans with a billing period
+                        become auto-renewing PayPal subscriptions; lifetime
+                        plans use one-off orders.
+                    </p>
+                </CardHeader>
+                <CardContent class="space-y-5">
+                    <div class="grid gap-2">
+                        <Label for="paypal_client_id">Client ID</Label>
+                        <Input
+                            id="paypal_client_id"
+                            v-model="form.paypal_client_id"
+                            autocomplete="off"
+                            placeholder="PayPal Business app client ID"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            From developer.paypal.com → Apps &amp; Credentials.
+                            Enables PayPal Orders v2 payments and Subscriptions
+                            v1 renewals, both confirmed by signed webhooks.
+                        </p>
+                        <InputError :message="form.errors.paypal_client_id" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="paypal_client_secret">Client secret</Label>
+                        <Input
+                            id="paypal_client_secret"
+                            v-model="form.paypal_client_secret"
+                            type="password"
+                            autocomplete="off"
+                            :placeholder="
+                                props.paypalClientSecretSet
+                                    ? 'Saved — leave blank to keep'
+                                    : 'Client secret'
+                            "
+                        />
+                        <InputError
+                            :message="form.errors.paypal_client_secret"
+                        />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="paypal_webhook_id">Webhook ID</Label>
+                        <Input
+                            id="paypal_webhook_id"
+                            v-model="form.paypal_webhook_id"
+                            autocomplete="off"
+                            placeholder="WH-…"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Add POST /webhooks/paypal in the app's webhooks for
+                            PAYMENT.CAPTURE.COMPLETED,
+                            BILLING.SUBSCRIPTION.ACTIVATED and
+                            PAYMENT.SALE.COMPLETED, then paste its webhook ID.
+                            Signatures are verified with PayPal before a plan is
+                            activated or renewed.
+                        </p>
+                        <InputError :message="form.errors.paypal_webhook_id" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="paypal_environment">Environment</Label>
+                        <select
+                            id="paypal_environment"
+                            v-model="form.paypal_environment"
+                            class="h-9 w-full max-w-xs rounded-md border border-input bg-transparent px-3 text-sm"
+                        >
+                            <option value="sandbox">Sandbox</option>
+                            <option value="production">Production</option>
+                        </select>
+                        <InputError :message="form.errors.paypal_environment" />
+                    </div>
+
+                    <GatewayTestButton provider="paypal" />
+                </CardContent>
+            </Card>
+
+            <Card v-if="props.activeGroup === 'payments'">
+                <CardHeader>
+                    <CardTitle class="text-base">Stripe</CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        Card payments through Stripe Checkout. A plan with a
+                        duration becomes a Stripe subscription, so renewals are
+                        charged automatically.
+                    </p>
+                </CardHeader>
+                <CardContent class="space-y-5">
+                    <label class="flex items-start gap-3 rounded-lg border p-4">
+                        <input
+                            v-model="form.stripe_enabled"
+                            type="checkbox"
+                            class="mt-0.5 size-4 rounded border-input"
+                        />
+                        <span class="block text-sm font-medium">
+                            Accept card payments with Stripe
+                        </span>
+                    </label>
+                    <InputError :message="form.errors.stripe_enabled" />
+
+                    <div class="grid gap-2">
+                        <Label for="stripe_secret_key">Secret key</Label>
+                        <Input
+                            id="stripe_secret_key"
+                            v-model="form.stripe_secret_key"
+                            type="password"
+                            autocomplete="off"
+                            :placeholder="
+                                props.stripeSecretSet
+                                    ? 'Saved — leave blank to keep'
+                                    : 'sk_live_…'
+                            "
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Stripe → Developers → API keys. Use sk_test_… while
+                            testing.
+                        </p>
+                        <InputError :message="form.errors.stripe_secret_key" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="stripe_webhook_secret">
+                            Webhook signing secret
+                        </Label>
+                        <Input
+                            id="stripe_webhook_secret"
+                            v-model="form.stripe_webhook_secret"
+                            type="password"
+                            autocomplete="off"
+                            :placeholder="
+                                props.stripeWebhookSet
+                                    ? 'Saved — leave blank to keep'
+                                    : 'whsec_…'
+                            "
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Add POST /webhooks/stripe in Stripe → Developers →
+                            Webhooks for checkout.session.completed and
+                            invoice.paid, then paste the signing secret.
+                        </p>
+                        <InputError
+                            :message="form.errors.stripe_webhook_secret"
+                        />
+                    </div>
+
+                    <GatewayTestButton provider="stripe" />
+                </CardContent>
+            </Card>
+
+            <Card v-if="props.activeGroup === 'payments'">
+                <CardHeader>
+                    <CardTitle class="text-base">Paddle</CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        Merchant of record, so Paddle calculates and remits UK/EU
+                        VAT for you. Checkout opens on our own /pay page.
+                    </p>
+                </CardHeader>
+                <CardContent class="space-y-5">
+                    <label class="flex items-start gap-3 rounded-lg border p-4">
+                        <input
+                            v-model="form.paddle_enabled"
+                            type="checkbox"
+                            class="mt-0.5 size-4 rounded border-input"
+                        />
+                        <span class="block text-sm font-medium">
+                            Accept payments with Paddle
+                        </span>
+                    </label>
+                    <InputError :message="form.errors.paddle_enabled" />
+
+                    <div class="grid gap-2">
+                        <Label for="paddle_api_key">API key</Label>
+                        <Input
+                            id="paddle_api_key"
+                            v-model="form.paddle_api_key"
+                            type="password"
+                            autocomplete="off"
+                            :placeholder="
+                                props.paddleApiKeySet
+                                    ? 'Saved — leave blank to keep'
+                                    : 'pdl_…'
+                            "
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Paddle → Developer tools → Authentication. Sandbox
+                            keys only work with the sandbox environment.
+                        </p>
+                        <InputError :message="form.errors.paddle_api_key" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="paddle_webhook_secret">
+                            Webhook secret
+                        </Label>
+                        <Input
+                            id="paddle_webhook_secret"
+                            v-model="form.paddle_webhook_secret"
+                            type="password"
+                            autocomplete="off"
+                            :placeholder="
+                                props.paddleWebhookSet
+                                    ? 'Saved — leave blank to keep'
+                                    : 'pdl_ntfset_…'
+                            "
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Add POST /webhooks/paddle as a notification
+                            destination for transaction.completed, then paste
+                            its secret key.
+                        </p>
+                        <InputError
+                            :message="form.errors.paddle_webhook_secret"
+                        />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="paddle_client_token">
+                            Client-side token
+                        </Label>
+                        <Input
+                            id="paddle_client_token"
+                            v-model="form.paddle_client_token"
+                            autocomplete="off"
+                            placeholder="live_… or test_…"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Paddle → Settings → Authentication → Client-side
+                            tokens. Safe to expose; it powers the /pay checkout
+                            page.
+                        </p>
+                        <InputError
+                            :message="form.errors.paddle_client_token"
+                        />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="paddle_environment">Environment</Label>
+                        <select
+                            id="paddle_environment"
+                            v-model="form.paddle_environment"
+                            class="h-9 w-full max-w-xs rounded-md border border-input bg-transparent px-3 text-sm"
+                        >
+                            <option value="sandbox">Sandbox</option>
+                            <option value="production">Production</option>
+                        </select>
+                        <p class="text-sm text-muted-foreground">
+                            Must match the token: test_ keys are sandbox, live_
+                            keys are production.
+                        </p>
+                        <InputError
+                            :message="form.errors.paddle_environment"
+                        />
+                    </div>
+
+                    <GatewayTestButton provider="paddle" />
+                </CardContent>
+            </Card>
+
+            <Card v-if="props.activeGroup === 'payments'">
+                <CardHeader>
+                    <CardTitle class="text-base">Square</CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        Card payments through Square payment links. One payment
+                        per billing period.
+                    </p>
+                </CardHeader>
+                <CardContent class="space-y-5">
+                    <label class="flex items-start gap-3 rounded-lg border p-4">
+                        <input
+                            v-model="form.square_enabled"
+                            type="checkbox"
+                            class="mt-0.5 size-4 rounded border-input"
+                        />
+                        <span class="block text-sm font-medium">
+                            Accept payments with Square
+                        </span>
+                    </label>
+                    <InputError :message="form.errors.square_enabled" />
+
+                    <div class="grid gap-2">
+                        <Label for="square_access_token">Access token</Label>
+                        <Input
+                            id="square_access_token"
+                            v-model="form.square_access_token"
+                            type="password"
+                            autocomplete="off"
+                            :placeholder="
+                                props.squareTokenSet
+                                    ? 'Saved — leave blank to keep'
+                                    : 'EAAA…'
+                            "
+                        />
+                        <InputError
+                            :message="form.errors.square_access_token"
+                        />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="square_location_id">Location ID</Label>
+                        <Input
+                            id="square_location_id"
+                            v-model="form.square_location_id"
+                            autocomplete="off"
+                            placeholder="L…"
+                        />
+                        <InputError
+                            :message="form.errors.square_location_id"
+                        />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="square_webhook_signature_key">
+                            Webhook signature key
+                        </Label>
+                        <Input
+                            id="square_webhook_signature_key"
+                            v-model="form.square_webhook_signature_key"
+                            type="password"
+                            autocomplete="off"
+                            :placeholder="
+                                props.squareSignatureKeySet
+                                    ? 'Saved — leave blank to keep'
+                                    : 'Signature key'
+                            "
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Webhook endpoint: POST /webhooks/square for
+                            payment.created and payment.updated.
+                        </p>
+                        <InputError
+                            :message="form.errors.square_webhook_signature_key"
+                        />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="square_environment">Environment</Label>
+                        <select
+                            id="square_environment"
+                            v-model="form.square_environment"
+                            class="h-9 w-full max-w-xs rounded-md border border-input bg-transparent px-3 text-sm"
+                        >
+                            <option value="sandbox">Sandbox</option>
+                            <option value="production">Production</option>
+                        </select>
+                        <InputError
+                            :message="form.errors.square_environment"
+                        />
+                    </div>
+
+                    <GatewayTestButton provider="square" />
+                </CardContent>
+            </Card>
+
+            <Card v-if="props.activeGroup === 'features'">
                 <CardHeader>
                     <CardTitle class="text-base">
                         {{ props.groups.features.label }}
@@ -1037,7 +1483,7 @@ function save(): void {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card v-if="props.activeGroup === 'ads'">
                 <CardHeader>
                     <CardTitle class="text-base">
                         {{ props.groups.ads.label }}
@@ -1085,7 +1531,7 @@ function save(): void {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card v-if="props.activeGroup === 'languages'">
                 <CardHeader>
                     <CardTitle class="text-base">
                         {{ props.groups.languages.label }}
@@ -1182,7 +1628,7 @@ function save(): void {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card v-if="props.activeGroup === 'sms'">
                 <CardHeader>
                     <CardTitle class="text-base">
                         {{ props.groups.sms.label }}
@@ -1272,7 +1718,7 @@ function save(): void {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card v-if="props.activeGroup === 'whatsapp'">
                 <CardHeader>
                     <CardTitle class="text-base">
                         {{ props.groups.whatsapp.label }}
@@ -1316,6 +1762,25 @@ function save(): void {
                         <InputError
                             :message="form.errors.whatsapp_api_version"
                         />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="whatsapp_config_id">
+                            Embedded signup configuration ID
+                        </Label>
+                        <Input
+                            id="whatsapp_config_id"
+                            v-model="form.whatsapp_config_id"
+                            autocomplete="off"
+                            placeholder="Optional"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            From Meta → WhatsApp → Embedded signup. Shows a
+                            “Connect WhatsApp” button so customers sign in
+                            instead of pasting a token. Uses the Meta app ID
+                            from the Facebook settings.
+                        </p>
+                        <InputError :message="form.errors.whatsapp_config_id" />
                     </div>
 
                     <div class="grid gap-2">
@@ -1366,7 +1831,7 @@ function save(): void {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card v-if="props.activeGroup === 'facebook'">
                 <CardHeader>
                     <CardTitle class="text-base">
                         {{ props.groups.facebook.label }}
@@ -1410,6 +1875,21 @@ function save(): void {
                         <InputError
                             :message="form.errors.facebook_graph_version"
                         />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="facebook_app_id">Meta app ID</Label>
+                        <Input
+                            id="facebook_app_id"
+                            v-model="form.facebook_app_id"
+                            autocomplete="off"
+                            placeholder="1234567890"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Used for one-click Facebook login and for the
+                            WhatsApp embedded signup flow.
+                        </p>
+                        <InputError :message="form.errors.facebook_app_id" />
                     </div>
 
                     <div class="grid gap-2">
@@ -1460,7 +1940,7 @@ function save(): void {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card v-if="props.activeGroup === 'instagram'">
                 <CardHeader>
                     <CardTitle class="text-base">
                         {{ props.groups.instagram.label }}
@@ -1556,7 +2036,7 @@ function save(): void {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card v-if="props.activeGroup === 'twitter'">
                 <CardHeader>
                     <CardTitle class="text-base">
                         {{ props.groups.twitter.label }}
@@ -1626,7 +2106,7 @@ function save(): void {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card v-if="props.activeGroup === 'email'">
                 <CardHeader>
                     <CardTitle class="text-base">
                         {{ props.groups.email.label }}

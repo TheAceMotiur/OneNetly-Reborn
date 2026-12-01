@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\InboxChannel;
 use App\Models\AutomationActivity;
 use App\Models\InstagramAutomation;
 use App\Models\InstagramMessage;
@@ -9,6 +10,9 @@ use App\Models\Profile;
 use App\Services\Automations\AutomationGuard;
 use App\Services\Automations\FlowRunner;
 use App\Services\Automations\OptOutHandler;
+use App\Services\Inbox\UnifiedInbox;
+use App\Support\Automations\KeywordRuleEvaluator;
+use App\Support\Automations\QuietHours;
 use Illuminate\Support\Str;
 
 class InstagramNotifier
@@ -52,6 +56,16 @@ class InstagramNotifier
             'external_id' => is_string($externalId) ? $externalId : null,
             'meta' => $event,
         ]);
+
+        app(UnifiedInbox::class)->inbound(
+            $profile,
+            InboxChannel::Instagram,
+            $igsid,
+            null,
+            $body !== '' ? $body : null,
+            is_string($externalId) ? $externalId : null,
+            $event,
+        );
 
         if ($body !== '') {
             if (app(OptOutHandler::class)->handle($profile, 'instagram', $igsid, $body)) {
@@ -206,6 +220,15 @@ class InstagramNotifier
             return;
         }
 
+        if (app(QuietHours::class)->isQuiet($profile)) {
+            $this->record($profile, 'welcome', null, 'new_conversation', $igsid, $name, null, __(
+                'Quiet hours are active until :time.',
+                ['time' => $profile->automation_quiet_end],
+            ));
+
+            return;
+        }
+
         $automation = $profile->instagramAutomations()->firstOrCreate(
             ['key' => 'welcome'],
             [
@@ -238,31 +261,56 @@ class InstagramNotifier
             return false;
         }
 
+        if (trim($body) === '') {
+            return false;
+        }
+
         $rules = $profile->instagramAutomations()
             ->where('key', 'keyword')
             ->where('is_enabled', true)
-            ->orderBy('id')
             ->get();
 
-        foreach ($rules as $rule) {
-            if (! $this->keywordsMatch($rule->keywords, $body)) {
-                continue;
-            }
+        if ($rules->isEmpty()) {
+            return false;
+        }
 
-            $reply = $this->render($profile, $rule->message, null);
+        $evaluation = app(KeywordRuleEvaluator::class)->evaluate($profile, $rules, $body, $igsid, 'instagram');
 
-            if ($reply === '') {
-                continue;
-            }
+        if ($evaluation === null) {
+            return false;
+        }
 
-            $message = app(InstagramClient::class)->sendText($profile, $igsid, $reply);
+        $rule = $evaluation['rule'];
 
-            $this->record($profile, 'keyword', $message, 'inbound_message', $igsid, null, $rule->name);
+        if ($evaluation['quiet']) {
+            $this->record($profile, 'keyword', null, 'inbound_message', $igsid, null, $rule->name, __(
+                'Quiet hours are active until :time.',
+                ['time' => $profile->automation_quiet_end],
+            ));
 
             return true;
         }
 
-        return false;
+        if ($evaluation['cooldown_minutes'] > 0) {
+            $this->record($profile, 'keyword', null, 'inbound_message', $igsid, null, $rule->name, __(
+                'This rule replied recently. It can answer this contact again in :minutes minutes.',
+                ['minutes' => $evaluation['cooldown_minutes']],
+            ));
+
+            return true;
+        }
+
+        $reply = $this->render($profile, $rule->message, null);
+
+        if ($reply === '') {
+            return false;
+        }
+
+        $message = app(InstagramClient::class)->sendText($profile, $igsid, $reply);
+
+        $this->record($profile, 'keyword', $message, 'inbound_message', $igsid, null, $rule->name);
+
+        return true;
     }
 
     /**
@@ -286,7 +334,7 @@ class InstagramNotifier
     /**
      * Record the result of one automation run.
      */
-    private function record(Profile $profile, string $key, ?InstagramMessage $message, string $trigger, ?string $contact, ?string $contactName, ?string $rule = null): void
+    private function record(Profile $profile, string $key, ?InstagramMessage $message, string $trigger, ?string $contact, ?string $contactName, ?string $rule = null, ?string $detail = null): void
     {
         app(AutomationLogger::class)->record($profile, 'instagram', $key, match (true) {
             $message === null => AutomationActivity::STATUS_SKIPPED,
@@ -297,9 +345,9 @@ class InstagramNotifier
             'contact' => $contact,
             'contact_name' => $contactName,
             'rule' => $rule,
-            'detail' => $message === null
+            'detail' => $detail ?? ($message === null
                 ? (string) __('Instagram is not connected.')
-                : (is_string($message->error) ? $message->error : null),
+                : (is_string($message->error) ? $message->error : null)),
         ]);
     }
 

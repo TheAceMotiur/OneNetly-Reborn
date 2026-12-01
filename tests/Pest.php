@@ -1,6 +1,9 @@
 <?php
 
+use App\Models\AiCredential;
+use App\Services\SettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /*
@@ -47,4 +50,64 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/**
+ * One Google AI Studio key in the assistant rotation.
+ *
+ * @param  list<string>  $models
+ */
+function aiKey(
+    string $apiKey = 'google-key',
+    array $models = ['gemini-2.5-flash'],
+    int $position = 0,
+    ?string $label = null,
+): AiCredential {
+    return AiCredential::query()->create([
+        'provider' => 'google',
+        'label' => $label,
+        'model' => $models[0] ?? null,
+        'models' => $models,
+        'api_key' => $apiKey,
+        'position' => $position,
+    ]);
+}
+
+/**
+ * Configure a fake PayPal Business app and its Orders v2 responses.
+ */
+function fakePayPalBusinessCheckout(): void
+{
+    app(SettingsService::class)->setMany([
+        'payments_enabled' => true,
+        'paypal_client_id' => 'client-1',
+        'paypal_client_secret' => 'secret-1',
+        'paypal_environment' => 'sandbox',
+    ]);
+
+    Http::fake([
+        'api-m.sandbox.paypal.com/v1/oauth2/token' => Http::response([
+            'access_token' => 'A21AA-test',
+        ]),
+        'api-m.sandbox.paypal.com/v1/catalogs/products' => Http::response([
+            'id' => 'PRD-1',
+        ]),
+        'api-m.sandbox.paypal.com/v1/billing/plans' => Http::response([
+            'id' => 'P-1',
+        ]),
+        'api-m.sandbox.paypal.com/v1/billing/subscriptions' => Http::response([
+            'id' => 'I-SUB1',
+            'status' => 'APPROVAL_PENDING',
+            'links' => [
+                ['rel' => 'approve', 'href' => 'https://www.sandbox.paypal.com/billing/subscriptions/I-SUB1'],
+            ],
+        ]),
+        'api-m.sandbox.paypal.com/v2/checkout/orders' => Http::response([
+            'id' => 'ORDER1',
+            'status' => 'CREATED',
+            'links' => [
+                ['rel' => 'payer-action', 'href' => 'https://www.sandbox.paypal.com/checkoutnow?token=ORDER1'],
+            ],
+        ]),
+    ]);
 }

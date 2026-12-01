@@ -13,6 +13,7 @@ use App\Http\Controllers\WhatsApp\ContactController;
 use App\Http\Controllers\WhatsApp\ConversationController;
 use App\Http\Controllers\WhatsApp\DashboardController;
 use App\Http\Controllers\WhatsApp\DealController;
+use App\Http\Controllers\WhatsApp\EmbeddedSignupController;
 use App\Http\Controllers\WhatsApp\FlowController;
 use App\Http\Controllers\WhatsApp\InboxController;
 use App\Http\Controllers\WhatsApp\MessageController;
@@ -35,6 +36,8 @@ Route::middleware(['auth', 'verified', 'tool:whatsapp'])->prefix('whatsapp')->na
 
     Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
     Route::post('settings/test', [SettingsController::class, 'test'])->name('settings.test');
+
+    Route::post('embedded-signup', EmbeddedSignupController::class)->name('embedded-signup');
 
     Route::post('campaigns', [CampaignController::class, 'store'])->name('campaigns.store');
     Route::post('campaigns/{campaign}/send', [CampaignController::class, 'send'])->name('campaigns.send');

@@ -23,6 +23,8 @@ class SubscriberBroadcast extends Mailable
         public string $body,
         public string $unsubscribeUrl,
         public string $footer = '',
+        public ?string $bodyHtml = null,
+        public ?string $openPixelUrl = null,
     ) {}
 
     /**
@@ -46,6 +48,8 @@ class SubscriberBroadcast extends Mailable
             with: [
                 'pageName' => $this->profile->restaurantName(),
                 'body' => $this->body,
+                'bodyHtml' => $this->bodyHtml ?? nl2br(e($this->body)),
+                'openPixelUrl' => $this->openPixelUrl,
                 'unsubscribeUrl' => $this->unsubscribeUrl,
                 'footer' => $this->footer,
             ],

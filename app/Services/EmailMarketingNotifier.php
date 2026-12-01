@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Mail\SubscriberBroadcast;
+use App\Mail\SubscriberConfirmation;
 use App\Models\AutomationActivity;
 use App\Models\EmailAutomation;
 use App\Models\Subscriber;
@@ -12,12 +13,44 @@ use Throwable;
 class EmailMarketingNotifier
 {
     /**
+     * Ask a new signup to confirm their address.
+     */
+    public function confirmation(Subscriber $subscriber): void
+    {
+        $subscriber->loadMissing('profile');
+        $profile = $subscriber->profile;
+
+        if (blank($subscriber->confirmation_token)) {
+            return;
+        }
+
+        if (! $profile->user->email_marketing_enabled || ! $profile->user->hasToolAccess('email')) {
+            return;
+        }
+
+        try {
+            Mail::to($subscriber->email)->send(new SubscriberConfirmation(
+                $profile,
+                route('subscribers.confirm', $subscriber->confirmation_token),
+            ));
+        } catch (Throwable $exception) {
+            report($exception);
+
+            app(EmailDelivery::class)->failed($subscriber, $exception);
+        }
+    }
+
+    /**
      * Send the welcome automation to a new subscriber.
      */
     public function welcome(Subscriber $subscriber): void
     {
         $subscriber->loadMissing('profile');
         $profile = $subscriber->profile;
+
+        if (! $subscriber->isDeliverable()) {
+            return;
+        }
 
         if (! $profile->user->email_marketing_enabled || ! $profile->user->hasToolAccess('email')) {
             return;
@@ -59,12 +92,16 @@ class EmailMarketingNotifier
                 (string) ($profile->user->email_footer ?? ''),
             ));
 
+            app(EmailDelivery::class)->succeeded($subscriber);
+
             $logger->record($profile, 'email', 'welcome', AutomationActivity::STATUS_SENT, [
                 'trigger' => 'subscriber_created',
                 'contact' => $subscriber->email,
             ]);
         } catch (Throwable $exception) {
             report($exception);
+
+            app(EmailDelivery::class)->failed($subscriber, $exception);
 
             $logger->record($profile, 'email', 'welcome', AutomationActivity::STATUS_FAILED, [
                 'trigger' => 'subscriber_created',

@@ -30,6 +30,16 @@ class DashboardController extends Controller
         $keywordRules = $profile->twitterAutomations()->where('key', 'keyword')->get();
         $flows = $profile->automationFlows()->where('platform', 'twitter')->get();
 
+        $ruleReplies = $profile->automationActivities()
+            ->where('tool', 'twitter')
+            ->where('automation_key', 'keyword')
+            ->where('status', AutomationActivity::STATUS_SENT)
+            ->where('created_at', '>=', now()->subDays(30))
+            ->whereNotNull('rule_name')
+            ->selectRaw('rule_name, COUNT(*) as total')
+            ->groupBy('rule_name')
+            ->pluck('total', 'rule_name');
+
         $posts = $profile->twitterPosts()->limit(50)->get();
         $mentions = $profile->twitterMentions()->limit(50)->get();
 
@@ -62,14 +72,26 @@ class DashboardController extends Controller
                 ->values()
                 ->all(),
             'keywordRules' => $keywordRules
+                ->sortBy([['priority', 'desc'], ['id', 'asc']])
                 ->map(fn (TwitterAutomation $rule): array => [
                     'id' => $rule->id,
                     'name' => $rule->name,
                     'keywords' => $rule->keywords,
+                    'match_mode' => $rule->match_mode ?: 'contains',
+                    'priority' => (int) $rule->priority,
+                    'cooldown_minutes' => (int) $rule->cooldown_minutes,
+                    'replies_30d' => (int) ($ruleReplies[$rule->name] ?? 0),
                     'message' => $rule->message,
                     'is_enabled' => $rule->is_enabled,
                 ])
+                ->values()
                 ->all(),
+            'quietHours' => [
+                'enabled' => (bool) $profile->automation_quiet_hours_enabled,
+                'start' => (string) ($profile->automation_quiet_start ?: '22:00'),
+                'end' => (string) ($profile->automation_quiet_end ?: '08:00'),
+                'timezone' => $profile->timezone ?: (string) config('app.timezone'),
+            ],
             'flows' => $flows->map->payload()->all(),
             'flowTriggers' => AutomationFlow::triggersFor('twitter'),
             'flowStats' => app(FlowAnalytics::class)->forFlows($flows),

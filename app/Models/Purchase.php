@@ -15,6 +15,9 @@ use Illuminate\Support\Carbon;
  * @property int $plan_id
  * @property int|null $coupon_id
  * @property string|null $paypal_transaction_id
+ * @property string|null $payment_provider
+ * @property string|null $provider_reference
+ * @property string|null $provider_subscription_id
  * @property PurchaseStatus $status
  * @property float $amount
  * @property float|null $list_amount
@@ -40,6 +43,9 @@ class Purchase extends Model
         'plan_id',
         'coupon_id',
         'paypal_transaction_id',
+        'payment_provider',
+        'provider_reference',
+        'provider_subscription_id',
         'status',
         'amount',
         'list_amount',
@@ -80,6 +86,18 @@ class Purchase extends Model
     public function coupon(): BelongsTo
     {
         return $this->belongsTo(PlanCoupon::class, 'coupon_id');
+    }
+
+    /** The checkout the buyer used, for display. */
+    public function providerLabel(): string
+    {
+        return match ($this->payment_provider) {
+            'stripe' => 'Stripe',
+            'paddle' => 'Paddle',
+            'square' => 'Square',
+            'paypal' => 'PayPal',
+            default => '—',
+        };
     }
 
     /** Get the formatted amount for display. */

@@ -27,6 +27,8 @@ void createInertiaApp({
             case name === 'resumes/Print':
             case name === 'short-links/Password':
             case name === 'error/Index':
+            case name === 'Status':
+            case name === 'pay/Index':
                 return null;
             // Public marketing pages keep their own header and footer; the
             // workspace sidebar only appears once signed in.

@@ -20,12 +20,14 @@ class SettingsController extends Controller
             'enabled' => ['required', 'boolean'],
             'reply_to' => ['nullable', 'email', 'max:120'],
             'footer' => ['nullable', 'string', 'max:1000'],
+            'double_opt_in' => ['sometimes', 'boolean'],
         ]);
 
         $account->update([
             'email_marketing_enabled' => (bool) $data['enabled'],
             'email_reply_to' => $data['reply_to'] ?? null,
             'email_footer' => $data['footer'] ?? null,
+            ...(array_key_exists('double_opt_in', $data) ? ['email_double_opt_in' => (bool) $data['double_opt_in']] : []),
         ]);
 
         Inertia::flash('toast', [

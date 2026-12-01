@@ -38,7 +38,7 @@ return new class extends Migration
             $table->text('body');
             $table->timestamps();
 
-            $table->index(['whatsapp_conversation_id', 'created_at']);
+            $table->index(['whatsapp_conversation_id', 'created_at'], 'whatsapp_conversation_notes_conversation_idx');
         });
 
         Schema::create('whatsapp_tags', function (Blueprint $table) {

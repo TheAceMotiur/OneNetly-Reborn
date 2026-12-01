@@ -15,6 +15,7 @@ defineProps<{
         is_trial: boolean;
         status: string;
         status_class: string;
+        provider: string;
         transaction_id: string | null;
         payment_date: string | null;
         access: string;
@@ -89,7 +90,10 @@ defineOptions({
                             {{ purchase.access }}
                         </td>
                         <td class="px-4 py-3 font-mono text-xs text-muted-foreground">
-                            {{ purchase.transaction_id ?? '—' }}
+                            {{ purchase.provider }}
+                            <span v-if="purchase.transaction_id">
+                                · {{ purchase.transaction_id }}
+                            </span>
                         </td>
                         <td class="px-4 py-3 text-muted-foreground">
                             {{ purchase.payment_date ?? purchase.created_at }}
