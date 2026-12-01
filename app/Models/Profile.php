@@ -429,6 +429,86 @@ class Profile extends Model
     }
 
     /**
+     * The shared inbox state for this page's WhatsApp contacts.
+     *
+     * @return HasMany<WhatsAppConversation, $this>
+     */
+    public function whatsappConversations(): HasMany
+    {
+        return $this->hasMany(WhatsAppConversation::class)->latest('last_message_at');
+    }
+
+    /**
+     * The labels teammates can apply to conversations.
+     *
+     * @return HasMany<WhatsAppTag, $this>
+     */
+    public function whatsappTags(): HasMany
+    {
+        return $this->hasMany(WhatsAppTag::class)->orderBy('name');
+    }
+
+    /**
+     * The reusable reply snippets for the inbox.
+     *
+     * @return HasMany<WhatsAppSavedReply, $this>
+     */
+    public function whatsappSavedReplies(): HasMany
+    {
+        return $this->hasMany(WhatsAppSavedReply::class)->orderBy('title');
+    }
+
+    /**
+     * The AI agent that answers inbound WhatsApp messages.
+     *
+     * @return HasOne<WhatsAppAiAgent, $this>
+     */
+    public function whatsappAiAgent(): HasOne
+    {
+        return $this->hasOne(WhatsAppAiAgent::class);
+    }
+
+    /**
+     * The message templates saved for this page.
+     *
+     * @return HasMany<WhatsAppTemplate, $this>
+     */
+    public function whatsappTemplates(): HasMany
+    {
+        return $this->hasMany(WhatsAppTemplate::class)->orderBy('name');
+    }
+
+    /**
+     * The multi-step automation flows for this page.
+     *
+     * @return HasMany<WhatsAppFlow, $this>
+     */
+    public function whatsappFlows(): HasMany
+    {
+        return $this->hasMany(WhatsAppFlow::class)->orderBy('name');
+    }
+
+    /**
+     * The sales pipeline deals for this page.
+     *
+     * @return HasMany<WhatsAppDeal, $this>
+     */
+    public function whatsappDeals(): HasMany
+    {
+        return $this->hasMany(WhatsAppDeal::class)->latest('id');
+    }
+
+    /**
+     * The API keys issued for this page.
+     *
+     * @return HasMany<WhatsAppApiKey, $this>
+     */
+    public function whatsappApiKeys(): HasMany
+    {
+        return $this->hasMany(WhatsAppApiKey::class)->latest('id');
+    }
+
+    /**
      * The broadcast campaigns sent from this page.
      *
      * @return HasMany<WhatsAppCampaign, $this>

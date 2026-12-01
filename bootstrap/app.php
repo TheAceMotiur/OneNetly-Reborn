@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AuthenticatePosToken;
+use App\Http\Middleware\AuthenticateWhatsAppApiKey;
 use App\Http\Middleware\EnsureToolSubscription;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\HandleAppearance;
@@ -27,12 +28,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
-        $middleware->validateCsrfTokens(except: ['webhooks/textbee', 'webhooks/whatsapp', 'webhooks/facebook', 'webhooks/instagram', 'webhooks/paypal']);
+        $middleware->validateCsrfTokens(except: ['webhooks/textbee', 'webhooks/whatsapp', 'webhooks/facebook', 'webhooks/instagram', 'webhooks/paypal', 'api/whatsapp/*']);
 
         $middleware->alias([
             'admin' => EnsureUserIsAdmin::class,
             'tool' => EnsureToolSubscription::class,
             'pos.token' => AuthenticatePosToken::class,
+            'whatsapp.api' => AuthenticateWhatsAppApiKey::class,
         ]);
 
         $middleware->web(append: [

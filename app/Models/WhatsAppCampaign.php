@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -21,17 +22,30 @@ use Illuminate\Support\Carbon;
  * @property int $sent_count
  * @property int $failed_count
  * @property Carbon|null $sent_at
+ * @property Carbon|null $scheduled_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
 #[Fillable([
     'profile_id', 'name', 'message', 'template_name', 'language', 'audience',
-    'status', 'sent_count', 'failed_count', 'sent_at',
+    'status', 'sent_count', 'failed_count', 'sent_at', 'scheduled_at',
 ])]
 class WhatsAppCampaign extends Model
 {
     /** @use HasFactory<WhatsAppCampaignFactory> */
     use HasFactory;
+
+    public const STATUS_DRAFT = 'draft';
+
+    public const STATUS_SCHEDULED = 'scheduled';
+
+    public const STATUS_SENDING = 'sending';
+
+    public const STATUS_SENT = 'sent';
+
+    public const STATUS_FAILED = 'failed';
+
+    public const STATUS_CANCELLED = 'cancelled';
 
     /**
      * The table associated with the model.
@@ -51,6 +65,26 @@ class WhatsAppCampaign extends Model
     }
 
     /**
+     * Message variants used for A/B testing.
+     *
+     * @return HasMany<WhatsAppCampaignVariant, $this>
+     */
+    public function variants(): HasMany
+    {
+        return $this->hasMany(WhatsAppCampaignVariant::class, 'whatsapp_campaign_id');
+    }
+
+    /**
+     * One row per contact the campaign was sent to.
+     *
+     * @return HasMany<WhatsAppCampaignRecipient, $this>
+     */
+    public function recipients(): HasMany
+    {
+        return $this->hasMany(WhatsAppCampaignRecipient::class, 'whatsapp_campaign_id');
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -61,6 +95,7 @@ class WhatsAppCampaign extends Model
             'sent_count' => 'integer',
             'failed_count' => 'integer',
             'sent_at' => 'datetime',
+            'scheduled_at' => 'datetime',
         ];
     }
 }

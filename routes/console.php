@@ -12,3 +12,5 @@ Schedule::command('reservations:send-reminders')->hourly();
 Schedule::command('purchases:send-renewal-reminders')->daily();
 Schedule::command('twitter:sync-mentions')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('twitter:publish-scheduled')->everyMinute()->withoutOverlapping();
+Schedule::command('whatsapp:send-scheduled-campaigns')->everyMinute()->withoutOverlapping();
+Schedule::command('whatsapp:run-flows')->everyMinute()->withoutOverlapping();

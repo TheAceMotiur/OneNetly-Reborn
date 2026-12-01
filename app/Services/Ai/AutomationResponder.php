@@ -7,6 +7,7 @@ use App\Models\AiUsage;
 use App\Models\AutomationActivity;
 use App\Models\Profile;
 use App\Models\User;
+use App\Models\WhatsAppAiAgent;
 use App\Models\WhatsAppContact;
 use App\Models\WhatsAppMessage;
 use App\Services\AutomationLogger;
@@ -50,6 +51,24 @@ class AutomationResponder
             return false;
         }
 
+        $agent = WhatsAppAiAgent::for($profile);
+
+        if (! $agent->auto_reply) {
+            return false;
+        }
+
+        if ($agent->shouldHandOff($body)) {
+            app(AutomationLogger::class)->record($profile, 'whatsapp', 'ai_fallback', AutomationActivity::STATUS_SKIPPED, [
+                'trigger' => 'inbound_message',
+                'contact' => $phone,
+                'contact_name' => $name,
+                'rule' => 'AI handoff',
+                'detail' => (string) __('Handed over to a human teammate.'),
+            ]);
+
+            return false;
+        }
+
         $cap = max(0, (int) $profile->ai_fallback_daily_cap);
 
         if ($cap === 0 || $this->usedToday($account) >= $cap) {
@@ -69,7 +88,11 @@ class AutomationResponder
             'about' => (string) $profile->bio,
             'opening_hours' => (string) ($profile->todayHoursLabel() ?? ''),
             'customer_message' => $body,
-            ...$this->retriever->contextFor($account, $body),
+            'agent_name' => $agent->name,
+            'agent_tone' => $agent->tone,
+            'agent_persona' => (string) $agent->persona,
+            'agent_instructions' => (string) $agent->instructions,
+            ...($agent->knowledge_enabled ? $this->retriever->contextFor($account, $body) : []),
         ];
 
         $started = microtime(true);

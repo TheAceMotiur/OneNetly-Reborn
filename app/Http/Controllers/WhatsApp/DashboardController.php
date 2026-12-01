@@ -5,11 +5,24 @@ namespace App\Http\Controllers\WhatsApp;
 use App\Http\Controllers\Controller;
 use App\Models\AutomationActivity;
 use App\Models\AutomationPause;
+use App\Models\User;
+use App\Models\WhatsAppAiAgent;
+use App\Models\WhatsAppApiKey;
 use App\Models\WhatsAppAutomation;
 use App\Models\WhatsAppCampaign;
+use App\Models\WhatsAppCampaignVariant;
 use App\Models\WhatsAppContact;
+use App\Models\WhatsAppConversation;
+use App\Models\WhatsAppConversationNote;
+use App\Models\WhatsAppDeal;
+use App\Models\WhatsAppDealTask;
+use App\Models\WhatsAppFlow;
 use App\Models\WhatsAppMessage;
+use App\Models\WhatsAppSavedReply;
+use App\Models\WhatsAppTag;
+use App\Models\WhatsAppTemplate;
 use App\Services\Ai\AiAssistant;
+use App\Services\WhatsAppSendingBudget;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
@@ -27,11 +40,34 @@ class DashboardController extends Controller
 
         WhatsAppAutomation::ensureDefaults($profile);
 
+        $aiAgent = WhatsAppAiAgent::for($profile);
+
         $automationRows = $profile->whatsappAutomations()->get()->keyBy('key')->all();
         $keywordRules = $profile->whatsappAutomations()->where('key', 'keyword')->get();
         $contacts = $profile->whatsappContacts()->limit(200)->get();
         $messages = $profile->whatsappMessages()->limit(200)->get();
-        $campaigns = $profile->whatsappCampaigns()->limit(20)->get();
+        $campaigns = $profile->whatsappCampaigns()->with('variants')->limit(20)->get();
+        $conversationRows = $profile->whatsappConversations()
+            ->with(['assignee', 'tags', 'notes.author'])
+            ->get();
+        $team = $profile->members()->get(['users.id', 'users.name'])
+            ->push($account)
+            ->push($profile->user)
+            ->filter()
+            ->unique('id')
+            ->values();
+        $tags = $profile->whatsappTags()->get();
+        $savedReplies = $profile->whatsappSavedReplies()->get();
+        $templates = $profile->whatsappTemplates()->get();
+        $flows = $profile->whatsappFlows()->get();
+        $flowSessions = $profile->whatsappFlows()
+            ->join('whatsapp_flow_sessions', 'whatsapp_flow_sessions.whatsapp_flow_id', '=', 'whatsapp_flows.id')
+            ->selectRaw('whatsapp_flows.id as flow_id, whatsapp_flow_sessions.status as status, COUNT(*) as total')
+            ->groupBy('whatsapp_flows.id', 'whatsapp_flow_sessions.status')
+            ->get()
+            ->groupBy('flow_id');
+        $deals = $profile->whatsappDeals()->with(['owner', 'tasks'])->limit(100)->get();
+        $apiKeys = $profile->whatsappApiKeys()->limit(20)->get();
 
         /** @var Collection<string, int> $ruleReplies */
         $ruleReplies = $profile->automationActivities()
@@ -112,6 +148,16 @@ class DashboardController extends Controller
                 'daily_cap' => (int) $profile->ai_fallback_daily_cap,
                 'available' => app(AiAssistant::class)->enabled(),
             ],
+            'aiAgent' => [
+                'name' => $aiAgent->name,
+                'tone' => $aiAgent->tone,
+                'persona' => $aiAgent->persona,
+                'instructions' => $aiAgent->instructions,
+                'knowledge_enabled' => $aiAgent->knowledge_enabled,
+                'auto_reply' => $aiAgent->auto_reply,
+                'handoff_keywords' => $aiAgent->handoff_keywords,
+                'tones' => WhatsAppAiAgent::TONES,
+            ],
             'quietHours' => [
                 'enabled' => (bool) $profile->automation_quiet_hours_enabled,
                 'start' => (string) ($profile->automation_quiet_start ?: '22:00'),
@@ -131,9 +177,23 @@ class DashboardController extends Controller
                     'sent_count' => $campaign->sent_count,
                     'failed_count' => $campaign->failed_count,
                     'sent_at' => $campaign->sent_at?->toDayDateTimeString(),
+                    'scheduled_at' => $campaign->scheduled_at?->toDayDateTimeString(),
                     'created_at' => $campaign->created_at?->toDayDateTimeString(),
+                    'variants' => $campaign->variants
+                        ->map(fn (WhatsAppCampaignVariant $variant): array => [
+                            'id' => $variant->id,
+                            'label' => $variant->label,
+                            'body' => $variant->body,
+                            'weight' => $variant->weight,
+                        ])
+                        ->values()
+                        ->all(),
                 ])
                 ->all(),
+            'budget' => [
+                'limit' => (int) $account->whatsapp_daily_limit,
+                'remaining' => app(WhatsAppSendingBudget::class)->remaining($profile),
+            ],
             'contacts' => $contacts
                 ->map(fn (WhatsAppContact $contact): array => [
                     'id' => $contact->id,
@@ -146,6 +206,127 @@ class DashboardController extends Controller
                     'created_at' => $contact->created_at?->toDateString(),
                 ])
                 ->all(),
+            'conversations' => $conversationRows
+                ->map(fn (WhatsAppConversation $conversation): array => [
+                    'id' => $conversation->id,
+                    'phone' => $conversation->contact_phone,
+                    'name' => $conversation->contact_name,
+                    'status' => $conversation->status,
+                    'priority' => $conversation->priority,
+                    'assigned_to' => $conversation->assigned_to,
+                    'assignee_name' => $conversation->assignee?->name,
+                    'is_archived' => $conversation->is_archived,
+                    'is_pinned' => $conversation->is_pinned,
+                    'unread_count' => $conversation->unread_count,
+                    'snoozed_until' => $conversation->snoozed_until?->toDayDateTimeString(),
+                    'last_message_at' => $conversation->last_message_at?->toDayDateTimeString(),
+                    'tag_ids' => $conversation->tags->pluck('id')->values()->all(),
+                    'tags' => $conversation->tags
+                        ->map(fn (WhatsAppTag $tag): array => [
+                            'id' => $tag->id,
+                            'name' => $tag->name,
+                        ])
+                        ->values()
+                        ->all(),
+                    'notes' => $conversation->notes
+                        ->map(fn (WhatsAppConversationNote $note): array => [
+                            'id' => $note->id,
+                            'body' => $note->body,
+                            'author' => $note->author?->name,
+                            'created_human' => $note->created_at?->diffForHumans(),
+                        ])
+                        ->values()
+                        ->all(),
+                ])
+                ->values()
+                ->all(),
+            'templates' => $templates
+                ->map(fn (WhatsAppTemplate $template): array => [
+                    'id' => $template->id,
+                    'name' => $template->name,
+                    'category' => $template->category,
+                    'language' => $template->language,
+                    'header' => $template->header,
+                    'body' => $template->body,
+                    'footer' => $template->footer,
+                    'buttons' => $template->buttons ?? [],
+                    'status' => $template->status,
+                ])
+                ->values()
+                ->all(),
+            'flows' => $flows
+                ->map(fn (WhatsAppFlow $flow): array => [
+                    'id' => $flow->id,
+                    'name' => $flow->name,
+                    'trigger_keyword' => $flow->trigger_keyword,
+                    'description' => $flow->description,
+                    'steps' => $flow->steps,
+                    'is_active' => $flow->is_active,
+                    'sessions' => collect($flowSessions->get($flow->id, collect()))
+                        ->pluck('total', 'status')
+                        ->all(),
+                ])
+                ->values()
+                ->all(),
+            'deals' => $deals
+                ->map(fn (WhatsAppDeal $deal): array => [
+                    'id' => $deal->id,
+                    'title' => $deal->title,
+                    'contact_name' => $deal->contact_name,
+                    'contact_phone' => $deal->contact_phone,
+                    'value' => (float) $deal->value,
+                    'currency' => $deal->currency,
+                    'stage' => $deal->stage,
+                    'owner_id' => $deal->owner_id,
+                    'owner_name' => $deal->owner?->name,
+                    'notes' => $deal->notes,
+                    'created_at' => $deal->created_at?->toDateString(),
+                    'closed_at' => $deal->closed_at?->toDateString(),
+                    'tasks' => $deal->tasks
+                        ->map(fn (WhatsAppDealTask $task): array => [
+                            'id' => $task->id,
+                            'title' => $task->title,
+                            'due_at' => $task->due_at?->toDateString(),
+                            'completed_at' => $task->completed_at?->toDateString(),
+                        ])
+                        ->values()
+                        ->all(),
+                ])
+                ->values()
+                ->all(),
+            'apiKeys' => $apiKeys
+                ->map(fn (WhatsAppApiKey $key): array => [
+                    'id' => $key->id,
+                    'name' => $key->name,
+                    'last_used_at' => $key->last_used_at?->diffForHumans(),
+                    'created_at' => $key->created_at?->toDateString(),
+                ])
+                ->values()
+                ->all(),
+            'apiEndpoint' => url('/api/whatsapp'),
+            'dealStages' => WhatsAppDeal::STAGES,
+            'team' => $team
+                ->map(fn (User $member): array => [
+                    'id' => $member->id,
+                    'name' => $member->name,
+                ])
+                ->values()
+                ->all(),
+            'tags' => $tags
+                ->map(fn (WhatsAppTag $tag): array => [
+                    'id' => $tag->id,
+                    'name' => $tag->name,
+                ])
+                ->values()
+                ->all(),
+            'savedReplies' => $savedReplies
+                ->map(fn (WhatsAppSavedReply $reply): array => [
+                    'id' => $reply->id,
+                    'title' => $reply->title,
+                    'body' => $reply->body,
+                ])
+                ->values()
+                ->all(),
             'messages' => $messages
                 ->map(fn (WhatsAppMessage $message): array => [
                     'id' => $message->id,
@@ -156,6 +337,7 @@ class DashboardController extends Controller
                     'body' => $message->body,
                     'template_name' => $message->template_name,
                     'status' => $message->status,
+                    'is_starred' => (bool) $message->is_starred,
                     'error' => $message->error,
                     'ai' => (bool) data_get($message->meta, 'ai_generated', false),
                     'created_at' => $message->created_at?->toDayDateTimeString(),

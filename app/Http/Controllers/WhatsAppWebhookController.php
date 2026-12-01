@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Profile;
 use App\Models\User;
 use App\Models\WhatsAppContact;
+use App\Models\WhatsAppConversation;
 use App\Models\WhatsAppMessage;
 use App\Services\Ai\AutomationResponder;
 use App\Services\Automations\AutomationGuard;
 use App\Services\Automations\OptOutHandler;
+use App\Services\WhatsAppFlowRunner;
 use App\Services\WhatsAppNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -134,12 +136,23 @@ class WhatsAppWebhookController extends Controller
             'meta' => $message,
         ]);
 
+        WhatsAppConversation::record($profile, $from, $contact->name, true);
+
         if (is_string($body) && $body !== '') {
             if (app(OptOutHandler::class)->handle($profile, 'whatsapp', $from, $body, is_string($name) ? $name : null)) {
                 return;
             }
 
             if (app(AutomationGuard::class)->blocked($profile, 'whatsapp', $from)) {
+                return;
+            }
+
+            if (app(WhatsAppFlowRunner::class)->enrollMatching(
+                $profile,
+                $from,
+                is_string($name) ? $name : null,
+                $body,
+            )) {
                 return;
             }
 

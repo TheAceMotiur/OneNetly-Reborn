@@ -21,15 +21,42 @@ class InboxController extends Controller
 
         $data = $request->validate([
             'phone' => ['required', 'string', 'max:40'],
-            'body' => ['required', 'string', 'max:4000'],
+            'body' => ['required_without:media_url', 'nullable', 'string', 'max:4000'],
+            'media_url' => ['nullable', 'url', 'max:2048', 'required_without:body'],
+            'media_type' => ['nullable', 'in:image,document,video'],
+            'template_name' => ['nullable', 'string', 'max:80'],
+            'language' => ['nullable', 'string', 'max:10'],
         ]);
 
-        $message = app(WhatsAppClient::class)->sendText(
-            $profile,
-            $data['phone'],
-            $data['body'],
-            $request->string('name')->toString() ?: null,
-        );
+        $client = app(WhatsAppClient::class);
+        $name = $request->string('name')->toString() ?: null;
+
+        if (filled($data['media_url'] ?? null)) {
+            $message = $client->sendMedia(
+                $profile,
+                $data['phone'],
+                (string) $data['media_url'],
+                (string) ($data['media_type'] ?? 'image'),
+                $data['body'] ?? null,
+                $name,
+            );
+        } elseif (filled($data['template_name'] ?? null)) {
+            $message = $client->sendTemplate(
+                $profile,
+                $data['phone'],
+                (string) $data['template_name'],
+                (string) ($data['language'] ?? 'en_US'),
+                [$name ?? (string) __('there')],
+                $name,
+            );
+        } else {
+            $message = $client->sendText(
+                $profile,
+                $data['phone'],
+                (string) $data['body'],
+                $name,
+            );
+        }
 
         if ($message?->wasSent()) {
             $phone = WhatsAppContact::normalisePhone($data['phone']);

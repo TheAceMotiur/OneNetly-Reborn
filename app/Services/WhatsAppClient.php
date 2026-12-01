@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Profile;
 use App\Models\User;
 use App\Models\WhatsAppContact;
+use App\Models\WhatsAppConversation;
 use App\Models\WhatsAppMessage;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -39,6 +40,30 @@ class WhatsAppClient
     }
 
     /**
+     * Send an image or document by public link.
+     */
+    public function sendMedia(
+        Profile $profile,
+        string $phone,
+        string $url,
+        string $type = 'image',
+        ?string $caption = null,
+        ?string $contactName = null,
+    ): ?WhatsAppMessage {
+        $type = in_array($type, ['image', 'document', 'video'], true) ? $type : 'image';
+
+        $payload = [
+            'type' => $type,
+            $type => array_filter([
+                'link' => $url,
+                'caption' => $caption,
+            ], fn (mixed $value): bool => $value !== null && $value !== ''),
+        ];
+
+        return $this->send($profile, $phone, $payload, $caption, null, $contactName);
+    }
+
+    /**
      * Send an approved template message, optionally with body parameters.
      *
      * @param  array<int, string|int|float>  $parameters
@@ -70,6 +95,38 @@ class WhatsAppClient
         }
 
         return $this->send($profile, $phone, $payload, null, $template, $contactName);
+    }
+
+    /**
+     * Read the approved templates stored on the WhatsApp Business account.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function templates(User $account): array
+    {
+        if (! $this->isConfigured($account) || blank($account->whatsapp_business_account_id)) {
+            return [];
+        }
+
+        try {
+            $response = Http::withToken((string) $account->whatsapp_access_token)
+                ->acceptJson()
+                ->timeout(20)
+                ->get(
+                    $this->baseUrl().'/'.rawurlencode((string) $account->whatsapp_business_account_id).'/message_templates',
+                    ['fields' => 'name,status,category,language,components', 'limit' => 100],
+                );
+
+            if (! $response->successful()) {
+                return [];
+            }
+
+            return (array) $response->json('data', []);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return [];
+        }
     }
 
     /**
@@ -152,6 +209,8 @@ class WhatsAppClient
             'template_name' => $templateName,
             'status' => 'queued',
         ]);
+
+        WhatsAppConversation::record($profile, $recipient, $contactName);
 
         try {
             $response = Http::withToken((string) $account->whatsapp_access_token)

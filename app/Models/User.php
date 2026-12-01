@@ -33,6 +33,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $whatsapp_access_token
  * @property bool $whatsapp_order_updates
  * @property bool $whatsapp_reservation_updates
+ * @property int $whatsapp_daily_limit
  * @property bool $facebook_enabled
  * @property string|null $facebook_page_name
  * @property string|null $facebook_page_id
@@ -67,6 +68,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
     'whatsapp_enabled', 'whatsapp_display_number', 'whatsapp_phone_number_id',
     'whatsapp_business_account_id', 'whatsapp_access_token', 'whatsapp_order_updates',
     'whatsapp_reservation_updates',
+    'whatsapp_daily_limit',
     'facebook_enabled', 'facebook_page_name', 'facebook_page_id', 'facebook_page_access_token',
     'email_marketing_enabled', 'email_reply_to', 'email_footer',
     'instagram_enabled', 'instagram_username', 'instagram_account_id', 'instagram_access_token',

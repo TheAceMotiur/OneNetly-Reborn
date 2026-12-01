@@ -51,6 +51,11 @@ class CampaignController extends Controller
         $profile = $this->automationAccount($request)->workspaceProfile();
 
         abort_unless($campaign->profile_id === $profile->id, 404);
+        abort_unless(in_array($campaign->status, [
+            WhatsAppCampaign::STATUS_DRAFT,
+            WhatsAppCampaign::STATUS_SCHEDULED,
+            WhatsAppCampaign::STATUS_FAILED,
+        ], true), 422);
 
         $campaign = app(WhatsAppCampaignSender::class)->send($campaign);
 
@@ -68,6 +73,55 @@ class CampaignController extends Controller
                     'failed' => $campaign->failed_count,
                 ]),
         ]);
+
+        return back();
+    }
+
+    /**
+     * Schedule a draft campaign for later.
+     */
+    public function schedule(Request $request, WhatsAppCampaign $campaign): RedirectResponse
+    {
+        $profile = $this->automationAccount($request)->workspaceProfile();
+
+        abort_unless($campaign->profile_id === $profile->id, 404);
+        abort_unless(in_array($campaign->status, [WhatsAppCampaign::STATUS_DRAFT, WhatsAppCampaign::STATUS_SCHEDULED], true), 422);
+
+        $data = $request->validate([
+            'scheduled_at' => ['required', 'date', 'after:now'],
+        ]);
+
+        $campaign->update([
+            'status' => WhatsAppCampaign::STATUS_SCHEDULED,
+            'scheduled_at' => $data['scheduled_at'],
+        ]);
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => __('Campaign scheduled for :date.', [
+                'date' => $campaign->refresh()->scheduled_at?->toDayDateTimeString(),
+            ]),
+        ]);
+
+        return back();
+    }
+
+    /**
+     * Cancel a scheduled campaign and return it to draft.
+     */
+    public function cancel(Request $request, WhatsAppCampaign $campaign): RedirectResponse
+    {
+        $profile = $this->automationAccount($request)->workspaceProfile();
+
+        abort_unless($campaign->profile_id === $profile->id, 404);
+        abort_unless($campaign->status === WhatsAppCampaign::STATUS_SCHEDULED, 422);
+
+        $campaign->update([
+            'status' => WhatsAppCampaign::STATUS_DRAFT,
+            'scheduled_at' => null,
+        ]);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Scheduled send cancelled.')]);
 
         return back();
     }

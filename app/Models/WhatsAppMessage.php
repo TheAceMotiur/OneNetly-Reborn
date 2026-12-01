@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $body
  * @property string|null $template_name
  * @property string $status
+ * @property bool $is_starred
  * @property string|null $external_id
  * @property string|null $error
  * @property array<string, mixed>|null $meta
@@ -27,7 +28,7 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable([
     'profile_id', 'contact_phone', 'contact_name', 'direction', 'message_type',
-    'body', 'template_name', 'status', 'external_id', 'error', 'meta',
+    'body', 'template_name', 'status', 'is_starred', 'external_id', 'error', 'meta',
 ])]
 class WhatsAppMessage extends Model
 {
@@ -68,6 +69,7 @@ class WhatsAppMessage extends Model
     {
         return [
             'meta' => 'array',
+            'is_starred' => 'boolean',
         ];
     }
 }

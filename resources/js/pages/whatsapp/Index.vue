@@ -20,6 +20,8 @@ import {
 } from '@lucide/vue';
 import { computed, reactive, ref } from 'vue';
 import AiAssist from '@/components/AiAssist.vue';
+import CampaignVariants from '@/components/whatsapp/CampaignVariants.vue';
+import SendingBudget from '@/components/whatsapp/SendingBudget.vue';
 import AutomationActivityPanel from '@/components/AutomationActivityPanel.vue';
 import AutomationPauseCard from '@/components/AutomationPauseCard.vue';
 import Heading from '@/components/Heading.vue';
@@ -61,7 +63,97 @@ type Campaign = {
     sent_count: number;
     failed_count: number;
     sent_at: string | null;
+    scheduled_at: string | null;
     created_at: string | null;
+    variants: { id: number; label: string; body: string; weight: number }[];
+};
+
+type Tag = {
+    id: number;
+    name: string;
+};
+
+type ConversationNote = {
+    id: number;
+    body: string;
+    author: string | null;
+    created_human: string | null;
+};
+
+type Conversation = {
+    id: number;
+    phone: string;
+    name: string | null;
+    status: string;
+    priority: string;
+    assigned_to: number | null;
+    assignee_name: string | null;
+    is_archived: boolean;
+    is_pinned: boolean;
+    unread_count: number;
+    snoozed_until: string | null;
+    last_message_at: string | null;
+    tag_ids: number[];
+    tags: Tag[];
+    notes: ConversationNote[];
+};
+
+type SavedReply = {
+    id: number;
+    title: string;
+    body: string;
+};
+
+type MessageTemplate = {
+    id: number;
+    name: string;
+    category: string;
+    language: string;
+    header: string | null;
+    body: string;
+    footer: string | null;
+    buttons: string[];
+    status: string;
+};
+
+type FlowStep = {
+    type: 'message' | 'delay' | 'tag';
+    body?: string;
+    minutes?: number;
+    name?: string;
+};
+
+type Flow = {
+    id: number;
+    name: string;
+    trigger_keyword: string;
+    description: string | null;
+    steps: FlowStep[];
+    is_active: boolean;
+    sessions: Record<string, number>;
+};
+
+type DealTask = {
+    id: number;
+    title: string;
+    due_at: string | null;
+    completed_at: string | null;
+};
+
+type Deal = {
+    id: number;
+    title: string;
+    contact_name: string | null;
+    contact_phone: string | null;
+    value: number;
+    currency: string;
+    stage: string;
+    owner_id: number | null;
+    owner_name: string | null;
+    notes: string | null;
+    created_at: string | null;
+    closed_at: string | null;
+    tasks: DealTask[];
 };
 
 type Contact = {
@@ -84,6 +176,7 @@ type Message = {
     body: string | null;
     template_name: string | null;
     status: string;
+    is_starred: boolean;
     error: string | null;
     ai: boolean;
     created_at: string | null;
@@ -120,11 +213,32 @@ const props = defineProps<{
     campaigns: Campaign[];
     contacts: Contact[];
     messages: Message[];
+    conversations: Conversation[];
+    team: { id: number; name: string }[];
+    tags: Tag[];
+    savedReplies: SavedReply[];
+    templates: MessageTemplate[];
+    flows: Flow[];
+    deals: Deal[];
+    apiKeys: { id: number; name: string; last_used_at: string | null; created_at: string | null }[];
+    apiEndpoint: string;
+    dealStages: string[];
+    budget: { limit: number; remaining: number };
     keywordRules: KeywordRule[];
     aiFallback: {
         enabled: boolean;
         daily_cap: number;
         available: boolean;
+    };
+    aiAgent: {
+        name: string;
+        tone: string;
+        persona: string | null;
+        instructions: string | null;
+        knowledge_enabled: boolean;
+        auto_reply: boolean;
+        handoff_keywords: string | null;
+        tones: string[];
     };
     quietHours: {
         enabled: boolean;
@@ -160,8 +274,12 @@ const tabs = [
     { key: 'overview', label: 'Overview', icon: Sparkles },
     { key: 'campaigns', label: 'Campaigns', icon: Megaphone },
     { key: 'automations', label: 'Automations', icon: Zap },
+    { key: 'flows', label: 'Flows', icon: Zap },
     { key: 'inbox', label: 'Inbox', icon: Inbox },
     { key: 'contacts', label: 'Contacts', icon: Users },
+    { key: 'templates', label: 'Templates', icon: MessageCircle },
+    { key: 'deals', label: 'Deals', icon: Clock },
+    { key: 'developers', label: 'Developers', icon: Play },
     { key: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -170,6 +288,165 @@ const copied = ref(false);
 
 function path(suffix: string): string {
     return `/whatsapp${suffix}`;
+}
+
+const templateForm = useForm({
+    name: '',
+    category: 'marketing',
+    language: 'en_US',
+    header: '',
+    body: '',
+    footer: '',
+    buttons: [] as string[],
+    status: 'approved',
+});
+
+function createTemplate(): void {
+    templateForm.post(path('/templates'), {
+        preserveScroll: true,
+        onSuccess: () => templateForm.reset(),
+    });
+}
+
+function syncTemplates(): void {
+    router.post(path('/templates/sync'), {}, { preserveScroll: true });
+}
+
+function deleteTemplate(template: MessageTemplate): void {
+    if (!confirm(`Delete template "${template.name}"?`)) {
+        return;
+    }
+
+    router.delete(path(`/templates/${template.id}`), { preserveScroll: true });
+}
+
+const flowForm = useForm({
+    name: '',
+    trigger_keyword: '',
+    description: '',
+    steps: [{ type: 'message', body: '' }] as FlowStep[],
+});
+
+function addFlowStep(type: FlowStep['type']): void {
+    flowForm.steps.push(
+        type === 'delay'
+            ? { type, minutes: 60 }
+            : type === 'tag'
+              ? { type, name: '' }
+              : { type, body: '' },
+    );
+}
+
+function removeFlowStep(index: number): void {
+    flowForm.steps.splice(index, 1);
+}
+
+function createFlow(): void {
+    flowForm.post(path('/flows'), {
+        preserveScroll: true,
+        onSuccess: () => {
+            flowForm.reset();
+            flowForm.steps = [{ type: 'message', body: '' }];
+        },
+    });
+}
+
+function toggleFlow(flow: Flow): void {
+    router.patch(
+        path(`/flows/${flow.id}`),
+        { is_active: !flow.is_active },
+        { preserveScroll: true },
+    );
+}
+
+function deleteFlow(flow: Flow): void {
+    if (!confirm(`Delete flow "${flow.name}"?`)) {
+        return;
+    }
+
+    router.delete(path(`/flows/${flow.id}`), { preserveScroll: true });
+}
+
+const dealForm = useForm({
+    title: '',
+    contact_name: '',
+    contact_phone: '',
+    amount: 0,
+    currency: 'USD',
+    stage: 'new',
+    owner_id: '',
+    notes: '',
+});
+
+function createDeal(): void {
+    router.post(
+        path('/deals'),
+        { ...dealForm.data(), value: dealForm.amount },
+        {
+            preserveScroll: true,
+            onSuccess: () => dealForm.reset(),
+        },
+    );
+}
+
+function moveDeal(deal: Deal, stage: string): void {
+    if (deal.stage === stage) {
+        return;
+    }
+
+    router.patch(path(`/deals/${deal.id}`), { stage }, { preserveScroll: true });
+}
+
+function deleteDeal(deal: Deal): void {
+    if (!confirm(`Delete deal "${deal.title}"?`)) {
+        return;
+    }
+
+    router.delete(path(`/deals/${deal.id}`), { preserveScroll: true });
+}
+
+const taskInputs = reactive<Record<number, string>>({});
+
+function addDealTask(deal: Deal): void {
+    const title = taskInputs[deal.id];
+
+    if (!title) {
+        return;
+    }
+
+    router.post(
+        path(`/deals/${deal.id}/tasks`),
+        { title },
+        {
+            preserveScroll: true,
+            onSuccess: () => (taskInputs[deal.id] = ''),
+        },
+    );
+}
+
+function toggleDealTask(deal: Deal, task: DealTask): void {
+    router.patch(
+        path(`/deals/${deal.id}/tasks/${task.id}`),
+        {},
+        { preserveScroll: true },
+    );
+}
+
+const apiKeyForm = useForm({ name: '' });
+
+function createApiKey(): void {
+    apiKeyForm.post(path('/api-keys'), {
+        preserveScroll: true,
+        onSuccess: () => apiKeyForm.reset(),
+    });
+}
+
+function revokeApiKey(id: number): void {
+    if (!confirm('Revoke this API key? Existing integrations will stop working.')) {
+        return;
+    }
+
+    router.delete(path(`/api-keys/${id}`), { preserveScroll: true });
 }
 
 function copyWebhook(): void {
@@ -233,6 +510,28 @@ function sendCampaign(campaign: Campaign): void {
         {},
         { preserveScroll: true },
     );
+}
+
+const scheduleInputs = reactive<Record<number, string>>({});
+
+function scheduleCampaign(campaign: Campaign): void {
+    const scheduledAt = scheduleInputs[campaign.id];
+
+    if (!scheduledAt) {
+        return;
+    }
+
+    router.post(
+        path(`/campaigns/${campaign.id}/schedule`),
+        { scheduled_at: scheduledAt },
+        { preserveScroll: true },
+    );
+}
+
+function cancelSchedule(campaign: Campaign): void {
+    router.post(path(`/campaigns/${campaign.id}/cancel`), {}, {
+        preserveScroll: true,
+    });
 }
 
 function deleteCampaign(campaign: Campaign): void {
@@ -354,6 +653,20 @@ function addSuggestion(suggestion: Suggestion): void {
     );
 }
 
+const aiAgentForm = useForm({
+    name: props.aiAgent.name,
+    tone: props.aiAgent.tone,
+    persona: props.aiAgent.persona ?? '',
+    instructions: props.aiAgent.instructions ?? '',
+    knowledge_enabled: Boolean(props.aiAgent.knowledge_enabled),
+    auto_reply: Boolean(props.aiAgent.auto_reply),
+    handoff_keywords: props.aiAgent.handoff_keywords ?? '',
+});
+
+function saveAiAgent(): void {
+    aiAgentForm.put(path('/ai-agent'), { preserveScroll: true });
+}
+
 function saveAiFallback(): void {
     aiFallbackForm.put(path('/automations/ai-fallback'), {
         preserveScroll: true,
@@ -443,10 +756,25 @@ function deleteContact(contact: Contact): void {
     router.delete(path(`/contacts/${contact.id}`), { preserveScroll: true });
 }
 
+const conversationsByPhone = computed(() => {
+    const map = new Map<string, Conversation>();
+
+    props.conversations.forEach((conversation) =>
+        map.set(conversation.phone, conversation),
+    );
+
+    return map;
+});
+
 const threads = computed(() => {
     const grouped = new Map<
         string,
-        { phone: string; name: string | null; messages: Message[] }
+        {
+            phone: string;
+            name: string | null;
+            messages: Message[];
+            conversation: Conversation | null;
+        }
     >();
 
     [...props.messages].reverse().forEach((message) => {
@@ -454,6 +782,7 @@ const threads = computed(() => {
             phone: message.phone,
             name: message.name,
             messages: [],
+            conversation: conversationsByPhone.value.get(message.phone) ?? null,
         };
 
         thread.messages.push(message);
@@ -461,8 +790,72 @@ const threads = computed(() => {
         grouped.set(message.phone, thread);
     });
 
-    return [...grouped.values()].reverse();
+    props.conversations.forEach((conversation) => {
+        if (grouped.has(conversation.phone)) {
+            return;
+        }
+
+        grouped.set(conversation.phone, {
+            phone: conversation.phone,
+            name: conversation.name,
+            messages: [],
+            conversation,
+        });
+    });
+
+    return [...grouped.values()].sort((left, right) => {
+        if (left.conversation?.is_pinned !== right.conversation?.is_pinned) {
+            return left.conversation?.is_pinned ? -1 : 1;
+        }
+
+        const leftAt =
+            left.conversation?.last_message_at ??
+            left.messages[left.messages.length - 1]?.created_at ??
+            '';
+        const rightAt =
+            right.conversation?.last_message_at ??
+            right.messages[right.messages.length - 1]?.created_at ??
+            '';
+
+        return rightAt.localeCompare(leftAt);
+    });
 });
+
+const inboxSearch = ref('');
+const inboxFilter = ref<'active' | 'archived' | 'all'>('active');
+const inboxStatus = ref('all');
+
+const visibleThreads = computed(() =>
+    threads.value.filter((thread) => {
+        const conversation = thread.conversation;
+        const archived = Boolean(conversation?.is_archived);
+
+        if (inboxFilter.value === 'active' && archived) {
+            return false;
+        }
+
+        if (inboxFilter.value === 'archived' && !archived) {
+            return false;
+        }
+
+        if (
+            inboxStatus.value !== 'all' &&
+            (conversation?.status ?? 'open') !== inboxStatus.value
+        ) {
+            return false;
+        }
+
+        const query = inboxSearch.value.trim().toLowerCase();
+
+        if (query === '') {
+            return true;
+        }
+
+        return `${thread.name ?? ''} ${thread.phone}`
+            .toLowerCase()
+            .includes(query);
+    }),
+);
 
 const activePhone = ref<string | null>(threads.value[0]?.phone ?? null);
 
@@ -472,10 +865,109 @@ const activeThread = computed(
         null,
 );
 
+const activeConversation = computed(() => activeThread.value?.conversation ?? null);
+
+const statusLabels: Record<string, string> = {
+    open: 'Open',
+    pending: 'Pending',
+    resolved: 'Resolved',
+};
+
+function updateConversation(
+    patch: Record<string, string | number | boolean | number[] | null>,
+): void {
+    const conversation = activeConversation.value;
+
+    if (!conversation) {
+        return;
+    }
+
+    router.patch(path(`/conversations/${conversation.id}`), patch, {
+        preserveScroll: true,
+    });
+}
+
+function setConversationStatus(status: string): void {
+    updateConversation({ status, is_archived: false });
+}
+
+function toggleTag(tag: Tag): void {
+    const conversation = activeConversation.value;
+
+    if (!conversation) {
+        return;
+    }
+
+    const tagIds = conversation.tag_ids.includes(tag.id)
+        ? conversation.tag_ids.filter((id) => id !== tag.id)
+        : [...conversation.tag_ids, tag.id];
+
+    updateConversation({ tag_ids: tagIds });
+}
+
+const noteForm = useForm({ body: '' });
+
+function addNote(): void {
+    const conversation = activeConversation.value;
+
+    if (!conversation) {
+        return;
+    }
+
+    noteForm.post(path(`/conversations/${conversation.id}/notes`), {
+        preserveScroll: true,
+        onSuccess: () => noteForm.reset(),
+    });
+}
+
+const tagForm = useForm({ name: '' });
+
+function createTag(): void {
+    tagForm.post(path('/tags'), {
+        preserveScroll: true,
+        onSuccess: () => tagForm.reset(),
+    });
+}
+
+const savedReplyForm = useForm({ title: '', body: '' });
+
+function createSavedReply(): void {
+    savedReplyForm.post(path('/saved-replies'), {
+        preserveScroll: true,
+        onSuccess: () => savedReplyForm.reset(),
+    });
+}
+
+function applySavedReply(reply: SavedReply): void {
+    inboxForm.body = reply.body.slice(0, 4000);
+}
+
+function toggleStar(message: Message): void {
+    router.patch(
+        path(`/messages/${message.id}`),
+        { is_starred: !message.is_starred },
+        { preserveScroll: true },
+    );
+}
+
+function deleteMessage(message: Message): void {
+    if (!confirm('Delete this message from the conversation history?')) {
+        return;
+    }
+
+    router.delete(path(`/messages/${message.id}`), { preserveScroll: true });
+}
+
+function retryMessage(message: Message): void {
+    router.post(path(`/messages/${message.id}/retry`), {}, { preserveScroll: true });
+}
+
 const inboxForm = useForm({
     phone: threads.value[0]?.phone ?? '',
     name: threads.value[0]?.name ?? '',
     body: '',
+    media_url: '',
+    media_type: 'image',
 });
 
 function openThread(phone: string, name: string | null): void {
@@ -483,6 +975,41 @@ function openThread(phone: string, name: string | null): void {
     inboxForm.phone = phone;
     inboxForm.name = name ?? '';
     inboxForm.body = '';
+
+    const conversation = conversationsByPhone.value.get(phone);
+
+    if (conversation && conversation.unread_count > 0) {
+        router.post(
+            path(`/conversations/${conversation.id}/read`),
+            {},
+            { preserveScroll: true, preserveState: true },
+        );
+    }
+}
+
+function sendMediaPrompt(): void {
+    const url = window.prompt('Public media URL (image, document or video)');
+
+    if (!url) {
+        return;
+    }
+
+    router.post(
+        path('/inbox'),
+        {
+            phone: inboxForm.phone,
+            name: inboxForm.name,
+            body: inboxForm.body,
+            media_url: url,
+            media_type: 'image',
+        },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                inboxForm.body = '';
+            },
+        },
+    );
 }
 
 function sendReply(): void {
@@ -490,6 +1017,7 @@ function sendReply(): void {
         preserveScroll: true,
         onSuccess: () => {
             inboxForm.body = '';
+            inboxForm.media_url = '';
         },
     });
 }
@@ -1010,10 +1538,50 @@ const contactImport = reactive({ busy: false });
                             <span v-if="campaign.sent_at">{{
                                 campaign.sent_at
                             }}</span>
+                            <span v-else-if="campaign.scheduled_at"
+                                >Scheduled for {{ campaign.scheduled_at }}</span
+                            >
                             <span v-else
                                 >Created {{ campaign.created_at }}</span
                             >
                         </div>
+
+                        <form
+                            v-if="
+                                campaign.status === 'draft' ||
+                                campaign.status === 'scheduled'
+                            "
+                            class="flex flex-wrap items-end gap-2"
+                            @submit.prevent="scheduleCampaign(campaign)"
+                        >
+                            <div class="grid flex-1 gap-1">
+                                <Label :for="`campaign-schedule-${campaign.id}`"
+                                    >Schedule</Label
+                                >
+                                <Input
+                                    :id="`campaign-schedule-${campaign.id}`"
+                                    v-model="scheduleInputs[campaign.id]"
+                                    type="datetime-local"
+                                />
+                            </div>
+                            <Button type="submit" size="sm" variant="outline">
+                                <Clock class="size-4" />
+                                {{
+                                    campaign.status === 'scheduled'
+                                        ? 'Reschedule'
+                                        : 'Schedule'
+                                }}
+                            </Button>
+                            <Button
+                                v-if="campaign.status === 'scheduled'"
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                @click="cancelSchedule(campaign)"
+                            >
+                                Cancel
+                            </Button>
+                        </form>
 
                         <div class="flex flex-wrap gap-2">
                             <Button
@@ -1033,6 +1601,8 @@ const contactImport = reactive({ busy: false });
                                 Delete
                             </Button>
                         </div>
+
+                        <CampaignVariants :campaign="campaign" />
                     </div>
                 </CardContent>
             </Card>
@@ -1596,6 +2166,119 @@ const contactImport = reactive({ busy: false });
                     <CardHeader>
                         <CardTitle class="flex items-center gap-2 text-base">
                             <Sparkles class="size-4" />
+                            AI agent
+                        </CardTitle>
+                        <p class="text-sm text-muted-foreground">
+                            Give the assistant a name, tone and rules, and choose
+                            which questions should go to a person instead.
+                        </p>
+                    </CardHeader>
+                    <CardContent>
+                        <form class="space-y-3" @submit.prevent="saveAiAgent">
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div class="grid gap-2">
+                                    <Label for="ai-agent-name">Agent name</Label>
+                                    <Input
+                                        id="ai-agent-name"
+                                        v-model="aiAgentForm.name"
+                                        maxlength="60"
+                                        required
+                                    />
+                                    <InputError
+                                        :message="aiAgentForm.errors.name"
+                                    />
+                                </div>
+                                <div class="grid gap-2">
+                                    <Label for="ai-agent-tone">Tone</Label>
+                                    <select
+                                        id="ai-agent-tone"
+                                        v-model="aiAgentForm.tone"
+                                        class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                                    >
+                                        <option
+                                            v-for="tone in props.aiAgent.tones"
+                                            :key="tone"
+                                            :value="tone"
+                                        >
+                                            {{ tone }}
+                                        </option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="grid gap-2">
+                                <Label for="ai-agent-persona">Persona</Label>
+                                <textarea
+                                    id="ai-agent-persona"
+                                    v-model="aiAgentForm.persona"
+                                    rows="2"
+                                    maxlength="2000"
+                                    class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                                    placeholder="A warm front-of-house host who knows the menu well."
+                                />
+                            </div>
+
+                            <div class="grid gap-2">
+                                <Label for="ai-agent-instructions">
+                                    Instructions
+                                </Label>
+                                <textarea
+                                    id="ai-agent-instructions"
+                                    v-model="aiAgentForm.instructions"
+                                    rows="3"
+                                    maxlength="4000"
+                                    class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                                    placeholder="Never quote prices that are not on the menu. Ask for the party size before offering a table."
+                                />
+                            </div>
+
+                            <div class="grid gap-2">
+                                <Label for="ai-agent-handoff">
+                                    Hand off to a human on these words
+                                </Label>
+                                <Input
+                                    id="ai-agent-handoff"
+                                    v-model="aiAgentForm.handoff_keywords"
+                                    maxlength="200"
+                                    placeholder="manager, complaint, refund"
+                                />
+                                <p class="text-xs text-muted-foreground">
+                                    Comma-separated. The assistant stays silent and
+                                    the conversation is left for your team.
+                                </p>
+                            </div>
+
+                            <div class="grid gap-2">
+                                <label class="flex items-center gap-2 text-sm">
+                                    <input
+                                        v-model="aiAgentForm.auto_reply"
+                                        type="checkbox"
+                                        class="size-4 rounded border-input"
+                                    />
+                                    Let this agent answer automatically
+                                </label>
+                                <label class="flex items-center gap-2 text-sm">
+                                    <input
+                                        v-model="aiAgentForm.knowledge_enabled"
+                                        type="checkbox"
+                                        class="size-4 rounded border-input"
+                                    />
+                                    Use my knowledge base, menu and business facts
+                                </label>
+                            </div>
+
+                            <Button type="submit" variant="outline" :disabled="aiAgentForm.processing">
+                                <Save class="size-4" />
+                                Save agent
+                            </Button>
+                        </form>
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle class="flex items-center gap-2 text-base">
+                            <Sparkles class="size-4" />
                             Suggested rules
                         </CardTitle>
                         <p class="text-sm text-muted-foreground">
@@ -1670,18 +2353,43 @@ const contactImport = reactive({ busy: false });
             class="grid items-start gap-4 lg:grid-cols-[280px_1fr]"
         >
             <Card>
-                <CardHeader>
+                <CardHeader class="space-y-2">
                     <CardTitle class="text-base">Conversations</CardTitle>
+                    <div class="grid gap-2">
+                        <Input
+                            v-model="inboxSearch"
+                            placeholder="Search name or number"
+                        />
+                        <div class="grid grid-cols-2 gap-2">
+                            <select
+                                v-model="inboxFilter"
+                                class="h-9 w-full rounded-md border border-input bg-transparent px-2 text-xs"
+                            >
+                                <option value="active">Active</option>
+                                <option value="archived">Archived</option>
+                                <option value="all">All</option>
+                            </select>
+                            <select
+                                v-model="inboxStatus"
+                                class="h-9 w-full rounded-md border border-input bg-transparent px-2 text-xs"
+                            >
+                                <option value="all">Any status</option>
+                                <option value="open">Open</option>
+                                <option value="pending">Pending</option>
+                                <option value="resolved">Resolved</option>
+                            </select>
+                        </div>
+                    </div>
                 </CardHeader>
-                <CardContent class="space-y-2">
+                <CardContent class="max-h-[560px] space-y-2 overflow-y-auto">
                     <p
-                        v-if="threads.length === 0"
+                        v-if="visibleThreads.length === 0"
                         class="text-sm text-muted-foreground"
                     >
-                        No conversations yet.
+                        No conversations match this view.
                     </p>
                     <button
-                        v-for="thread in threads"
+                        v-for="thread in visibleThreads"
                         :key="thread.phone"
                         type="button"
                         class="w-full rounded-lg border p-3 text-left transition hover:bg-muted/50"
@@ -1692,32 +2400,201 @@ const contactImport = reactive({ busy: false });
                         "
                         @click="openThread(thread.phone, thread.name)"
                     >
-                        <p class="truncate text-sm font-medium">
-                            {{ thread.name || thread.phone }}
-                        </p>
+                        <div class="flex items-start justify-between gap-2">
+                            <p class="truncate text-sm font-medium">
+                                {{ thread.name || thread.phone }}
+                            </p>
+                            <span
+                                v-if="thread.conversation?.unread_count"
+                                class="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground"
+                            >
+                                {{ thread.conversation.unread_count }}
+                            </span>
+                        </div>
                         <p class="truncate text-xs text-muted-foreground">
                             {{
                                 thread.messages[thread.messages.length - 1]
                                     ?.body || 'Media message'
                             }}
                         </p>
+                        <div class="mt-1 flex flex-wrap items-center gap-1">
+                            <span
+                                v-if="thread.conversation"
+                                class="rounded-full border px-1.5 py-0.5 text-[10px] font-medium"
+                                :class="
+                                    thread.conversation.status === 'resolved'
+                                        ? 'border-emerald-500/30 text-emerald-600'
+                                        : thread.conversation.status === 'pending'
+                                          ? 'border-amber-500/30 text-amber-600'
+                                          : 'border-sky-500/30 text-sky-600'
+                                "
+                            >
+                                {{
+                                    statusLabels[
+                                        thread.conversation.status
+                                    ] ?? thread.conversation.status
+                                }}
+                            </span>
+                            <span
+                                v-if="thread.conversation?.priority === 'high'"
+                                class="rounded-full border border-destructive/30 px-1.5 py-0.5 text-[10px] font-medium text-destructive"
+                            >
+                                Urgent
+                            </span>
+                            <span
+                                v-for="tag in thread.conversation?.tags ?? []"
+                                :key="tag.id"
+                                class="rounded-full bg-muted px-1.5 py-0.5 text-[10px]"
+                            >
+                                {{ tag.name }}
+                            </span>
+                            <span
+                                v-if="thread.conversation?.assignee_name"
+                                class="ml-auto truncate text-[10px] text-muted-foreground"
+                            >
+                                {{ thread.conversation.assignee_name }}
+                            </span>
+                        </div>
                     </button>
                 </CardContent>
             </Card>
 
             <Card>
-                <CardHeader>
-                    <CardTitle class="text-base">
-                        {{
-                            activeThread
-                                ? activeThread.name || activeThread.phone
-                                : 'New message'
-                        }}
-                    </CardTitle>
-                    <p class="text-sm text-muted-foreground">
-                        Free-form replies work within 24 hours of the customer's
-                        last message.
-                    </p>
+                <CardHeader class="space-y-3">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                            <CardTitle class="text-base">
+                                {{
+                                    activeThread
+                                        ? activeThread.name || activeThread.phone
+                                        : 'New message'
+                                }}
+                            </CardTitle>
+                            <p class="text-sm text-muted-foreground">
+                                Free-form replies work within 24 hours of the
+                                customer's last message.
+                            </p>
+                        </div>
+                        <div
+                            v-if="activeConversation"
+                            class="flex flex-wrap items-center gap-2"
+                        >
+                            <select
+                                :value="activeConversation.status"
+                                class="h-8 rounded-md border border-input bg-transparent px-2 text-xs"
+                                @change="
+                                    setConversationStatus(
+                                        ($event.target as HTMLSelectElement)
+                                            .value,
+                                    )
+                                "
+                            >
+                                <option value="open">Open</option>
+                                <option value="pending">Pending</option>
+                                <option value="resolved">Resolved</option>
+                            </select>
+                            <select
+                                :value="activeConversation.priority"
+                                class="h-8 rounded-md border border-input bg-transparent px-2 text-xs"
+                                @change="
+                                    updateConversation({
+                                        priority: (
+                                            $event.target as HTMLSelectElement
+                                        ).value,
+                                    })
+                                "
+                            >
+                                <option value="low">Low</option>
+                                <option value="normal">Normal</option>
+                                <option value="high">Urgent</option>
+                            </select>
+                            <select
+                                :value="activeConversation.assigned_to ?? ''"
+                                class="h-8 rounded-md border border-input bg-transparent px-2 text-xs"
+                                @change="
+                                    updateConversation({
+                                        assigned_to:
+                                            (
+                                                $event.target as HTMLSelectElement
+                                            ).value || null,
+                                    })
+                                "
+                            >
+                                <option value="">Unassigned</option>
+                                <option
+                                    v-for="member in props.team"
+                                    :key="member.id"
+                                    :value="member.id"
+                                >
+                                    {{ member.name }}
+                                </option>
+                            </select>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                @click="
+                                    updateConversation({
+                                        is_pinned:
+                                            !activeConversation.is_pinned,
+                                    })
+                                "
+                            >
+                                {{ activeConversation.is_pinned ? 'Unpin' : 'Pin' }}
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                @click="
+                                    updateConversation({
+                                        is_archived:
+                                            !activeConversation.is_archived,
+                                    })
+                                "
+                            >
+                                {{
+                                    activeConversation.is_archived
+                                        ? 'Restore'
+                                        : 'Archive'
+                                }}
+                            </Button>
+                        </div>
+                    </div>
+
+                    <div
+                        v-if="activeConversation"
+                        class="flex flex-wrap items-center gap-1"
+                    >
+                        <button
+                            v-for="tag in props.tags"
+                            :key="tag.id"
+                            type="button"
+                            class="rounded-full border px-2 py-0.5 text-[11px] transition"
+                            :class="
+                                activeConversation.tag_ids.includes(tag.id)
+                                    ? 'border-primary/50 bg-primary/10 text-primary'
+                                    : 'text-muted-foreground hover:bg-muted'
+                            "
+                            @click="toggleTag(tag)"
+                        >
+                            {{ tag.name }}
+                        </button>
+                        <div class="flex items-center gap-1">
+                            <Input
+                                v-model="tagForm.name"
+                                class="h-7 w-28 text-xs"
+                                maxlength="40"
+                                placeholder="New tag"
+                            />
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                :disabled="tagForm.processing"
+                                @click="createTag"
+                            >
+                                <Plus class="size-3" />
+                            </Button>
+                        </div>
+                    </div>
                 </CardHeader>
                 <CardContent class="space-y-4">
                     <div
@@ -1768,9 +2645,61 @@ const contactImport = reactive({ busy: false });
                                         · {{ message.status }}
                                     </span>
                                     <span v-if="message.ai"> · AI</span>
+                                    <span v-if="message.is_starred"> · ★</span>
                                 </p>
+                                <div
+                                    class="flex justify-end gap-2 text-[11px] opacity-70"
+                                >
+                                    <button
+                                        type="button"
+                                        class="hover:underline"
+                                        @click="toggleStar(message)"
+                                    >
+                                        {{
+                                            message.is_starred
+                                                ? 'Unstar'
+                                                : 'Star'
+                                        }}
+                                    </button>
+                                    <button
+                                        v-if="
+                                            message.direction === 'outbound' &&
+                                            message.status === 'failed'
+                                        "
+                                        type="button"
+                                        class="hover:underline"
+                                        @click="retryMessage(message)"
+                                    >
+                                        Retry
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="hover:underline"
+                                        @click="deleteMessage(message)"
+                                    >
+                                        Delete
+                                    </button>
+                                </div>
                             </div>
                         </div>
+                    </div>
+
+                    <div
+                        v-if="props.savedReplies.length > 0"
+                        class="flex flex-wrap items-center gap-2"
+                    >
+                        <span class="text-xs text-muted-foreground">
+                            Saved replies:
+                        </span>
+                        <button
+                            v-for="reply in props.savedReplies"
+                            :key="reply.id"
+                            type="button"
+                            class="rounded-full border px-2 py-0.5 text-xs transition hover:bg-muted"
+                            @click="applySavedReply(reply)"
+                        >
+                            {{ reply.title }}
+                        </button>
                     </div>
 
                     <form class="space-y-3" @submit.prevent="sendReply">
@@ -1786,9 +2715,9 @@ const contactImport = reactive({ busy: false });
                                 <InputError :message="inboxForm.errors.phone" />
                             </div>
                             <div class="grid gap-2">
-                                <Label for="inbox-name"
-                                    >Contact name (optional)</Label
-                                >
+                                <Label for="inbox-name">
+                                    Contact name (optional)
+                                </Label>
                                 <Input
                                     id="inbox-name"
                                     v-model="inboxForm.name"
@@ -1806,7 +2735,6 @@ const contactImport = reactive({ busy: false });
                                 maxlength="4000"
                                 class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
                                 placeholder="Type your reply…"
-                                required
                             />
                             <InputError :message="inboxForm.errors.body" />
                             <AiAssist
@@ -1818,15 +2746,120 @@ const contactImport = reactive({ busy: false });
                             />
                         </div>
 
+                        <div class="flex flex-wrap gap-2">
+                        <Button type="button" variant="outline" @click="sendMediaPrompt">
+                            <Plus class="size-4" />
+                            Attach media
+                        </Button>
                         <Button type="submit" :disabled="inboxForm.processing">
                             <Send class="size-4" />
-                            {{
-                                inboxForm.processing
-                                    ? 'Sending…'
-                                    : 'Send message'
-                            }}
+                            {{ inboxForm.processing ? 'Sending…' : 'Send message' }}
                         </Button>
+                        </div>
                     </form>
+
+                    <div
+                        v-if="activeConversation"
+                        class="space-y-4 border-t pt-4"
+                    >
+                        <div class="space-y-2">
+                            <p class="text-sm font-medium">
+                                Internal notes
+                                <span class="text-xs font-normal text-muted-foreground">
+                                    (never sent to the customer)
+                                </span>
+                            </p>
+                            <div class="flex items-start gap-2">
+                                <textarea
+                                    id="note-body"
+                                    v-model="noteForm.body"
+                                    rows="2"
+                                    maxlength="1000"
+                                    class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                                    placeholder="Note for your team"
+                                />
+                                <Button
+                                    size="sm"
+                                    :disabled="noteForm.processing"
+                                    @click="addNote"
+                                >
+                                    <Plus class="size-4" />
+                                </Button>
+                            </div>
+                            <InputError :message="noteForm.errors.body" />
+                            <p
+                                v-if="activeConversation.notes.length === 0"
+                                class="text-xs text-muted-foreground"
+                            >
+                                No notes yet.
+                            </p>
+                            <div
+                                v-for="note in activeConversation.notes"
+                                :key="note.id"
+                                class="rounded-lg border bg-muted/20 p-2 text-sm"
+                            >
+                                <p class="whitespace-pre-line">{{ note.body }}</p>
+                                <p class="mt-1 text-[11px] text-muted-foreground">
+                                    {{ note.author || 'Team' }} ·
+                                    {{ note.created_human }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2">
+                            <p class="text-sm font-medium">Saved replies</p>
+                            <div class="grid gap-2 sm:grid-cols-2">
+                                <Input
+                                    v-model="savedReplyForm.title"
+                                    maxlength="60"
+                                    placeholder="Opening hours"
+                                />
+                                <Input
+                                    v-model="savedReplyForm.body"
+                                    maxlength="4000"
+                                    placeholder="We are open every day from 11:00 to 23:00."
+                                />
+                            </div>
+                            <InputError
+                                :message="
+                                    savedReplyForm.errors.title ??
+                                    savedReplyForm.errors.body
+                                "
+                            />
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                :disabled="savedReplyForm.processing"
+                                @click="createSavedReply"
+                            >
+                                <Plus class="size-4" />
+                                Save snippet
+                            </Button>
+                            <div class="space-y-1">
+                                <div
+                                    v-for="reply in props.savedReplies"
+                                    :key="reply.id"
+                                    class="flex items-start justify-between gap-2 rounded-lg border p-2 text-xs"
+                                >
+                                    <div class="min-w-0">
+                                        <p class="truncate font-medium">
+                                            {{ reply.title }}
+                                        </p>
+                                        <p class="line-clamp-2 text-muted-foreground">
+                                            {{ reply.body }}
+                                        </p>
+                                    </div>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        @click="applySavedReply(reply)"
+                                    >
+                                        Use
+                                    </Button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </CardContent>
             </Card>
         </div>
@@ -1954,10 +2987,338 @@ const contactImport = reactive({ busy: false });
             </Card>
         </div>
 
+        <div v-else-if="activeTab === 'flows'" class="grid items-start gap-4 lg:grid-cols-[380px_1fr]">
+            <Card>
+                <CardHeader>
+                    <CardTitle class="text-base">New flow</CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        A flow starts when an inbound message matches its keywords, then runs each step in order.
+                    </p>
+                </CardHeader>
+                <CardContent>
+                    <form class="space-y-4" @submit.prevent="createFlow">
+                        <div class="grid gap-2">
+                            <Label for="flow-name">Flow name</Label>
+                            <Input id="flow-name" v-model="flowForm.name" maxlength="80" required placeholder="Booking follow-up" />
+                            <InputError :message="flowForm.errors.name" />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="flow-trigger">Trigger keywords</Label>
+                            <Input id="flow-trigger" v-model="flowForm.trigger_keyword" maxlength="120" required placeholder="book, reserve, table" />
+                            <InputError :message="flowForm.errors.trigger_keyword" />
+                        </div>
+
+                        <div class="space-y-3">
+                            <div v-for="(step, index) in flowForm.steps" :key="index" class="space-y-2 rounded-lg border p-3">
+                                <div class="flex items-center justify-between gap-2">
+                                    <select v-model="step.type" class="h-8 rounded-md border border-input bg-transparent px-2 text-xs">
+                                        <option value="message">Send message</option>
+                                        <option value="delay">Wait</option>
+                                        <option value="tag">Tag contact</option>
+                                    </select>
+                                    <Button type="button" size="sm" variant="ghost" :disabled="flowForm.steps.length === 1" @click="removeFlowStep(index)">
+                                        <Trash2 class="size-4" />
+                                    </Button>
+                                </div>
+                                <textarea
+                                    v-if="step.type === 'message'"
+                                    v-model="step.body"
+                                    rows="2"
+                                    maxlength="1000"
+                                    class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                                    placeholder="Hi {name}, thanks for reaching out."
+                                />
+                                <Input v-else-if="step.type === 'delay'" v-model.number="step.minutes" type="number" min="1" max="10080" placeholder="Minutes to wait" />
+                                <Input v-else v-model="step.name" maxlength="40" placeholder="Tag name" />
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <Button type="button" size="sm" variant="outline" @click="addFlowStep('message')">Message</Button>
+                                <Button type="button" size="sm" variant="outline" @click="addFlowStep('delay')">Wait</Button>
+                                <Button type="button" size="sm" variant="outline" @click="addFlowStep('tag')">Tag</Button>
+                            </div>
+                            <InputError :message="flowForm.errors.steps" />
+                        </div>
+
+                        <Button type="submit" :disabled="flowForm.processing">
+                            <Plus class="size-4" />
+                            {{ flowForm.processing ? 'Saving…' : 'Create flow' }}
+                        </Button>
+                    </form>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle class="text-base">Flows</CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        Paused flows stop enrolling new contacts. Sessions already running finish their wait and stop.
+                    </p>
+                </CardHeader>
+                <CardContent class="space-y-3">
+                    <p v-if="props.flows.length === 0" class="text-sm text-muted-foreground">
+                        No flows yet. Create one on the left.
+                    </p>
+                    <div v-for="flow in props.flows" :key="flow.id" class="space-y-3 rounded-lg border p-4">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <p class="text-sm font-medium">{{ flow.name }}</p>
+                                <p class="text-xs text-muted-foreground">Starts on: {{ flow.trigger_keyword }}</p>
+                            </div>
+                            <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="flow.is_active ? 'bg-emerald-500/10 text-emerald-600' : 'bg-muted text-muted-foreground'">
+                                {{ flow.is_active ? 'Active' : 'Paused' }}
+                            </span>
+                        </div>
+                        <ol class="space-y-1 text-sm text-muted-foreground">
+                            <li v-for="(step, index) in flow.steps" :key="index">
+                                {{ index + 1 }}.
+                                <template v-if="step.type === 'message'">{{ step.body }}</template>
+                                <template v-else-if="step.type === 'delay'">Wait {{ step.minutes }} minute(s)</template>
+                                <template v-else>Tag contact "{{ step.name }}"</template>
+                            </li>
+                        </ol>
+                        <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                            <span>{{ flow.sessions.active ?? 0 }} active</span>
+                            <span>{{ flow.sessions.completed ?? 0 }} completed</span>
+                            <span>{{ flow.sessions.failed ?? 0 }} failed</span>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <Button size="sm" variant="outline" @click="toggleFlow(flow)">
+                                {{ flow.is_active ? 'Pause' : 'Activate' }}
+                            </Button>
+                            <Button size="sm" variant="outline" @click="deleteFlow(flow)">
+                                <Trash2 class="size-4" />
+                                Delete
+                            </Button>
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
+        </div>
+
+        <div v-else-if="activeTab === 'templates'" class="grid items-start gap-4 lg:grid-cols-[380px_1fr]">
+            <Card>
+                <CardHeader>
+                    <CardTitle class="text-base">New template</CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        Templates are used for messages outside the 24 hour window. Names must be lowercase with underscores.
+                    </p>
+                </CardHeader>
+                <CardContent>
+                    <form class="space-y-4" @submit.prevent="createTemplate">
+                        <div class="grid gap-2">
+                            <Label for="template-name">Name</Label>
+                            <Input id="template-name" v-model="templateForm.name" maxlength="80" required placeholder="weekend_offer" />
+                            <InputError :message="templateForm.errors.name" />
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div class="grid gap-2">
+                                <Label for="template-category">Category</Label>
+                                <select id="template-category" v-model="templateForm.category" class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
+                                    <option value="marketing">Marketing</option>
+                                    <option value="utility">Utility</option>
+                                    <option value="authentication">Authentication</option>
+                                </select>
+                            </div>
+                            <div class="grid gap-2">
+                                <Label for="template-language">Language</Label>
+                                <Input id="template-language" v-model="templateForm.language" maxlength="10" />
+                            </div>
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="template-header">Header (optional)</Label>
+                            <Input id="template-header" v-model="templateForm.header" maxlength="120" />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="template-body">Body</Label>
+                            <textarea id="template-body" v-model="templateForm.body" rows="4" maxlength="1024" required class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm" placeholder="Hi {{1}}, our weekend offer is live." />
+                            <InputError :message="templateForm.errors.body" />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="template-footer">Footer (optional)</Label>
+                            <Input id="template-footer" v-model="templateForm.footer" maxlength="120" />
+                        </div>
+                        <Button type="submit" :disabled="templateForm.processing">
+                            <Plus class="size-4" />
+                            {{ templateForm.processing ? 'Saving…' : 'Save template' }}
+                        </Button>
+                    </form>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader class="flex flex-row items-start justify-between gap-2">
+                    <CardTitle class="text-base">Templates</CardTitle>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        @click="syncTemplates"
+                    >
+                        <RefreshCw class="size-4" />
+                        Sync from Meta
+                    </Button>
+                </CardHeader>
+                <CardContent class="space-y-3">
+                    <p v-if="props.templates.length === 0" class="text-sm text-muted-foreground">
+                        No templates saved yet.
+                    </p>
+                    <div v-for="template in props.templates" :key="template.id" class="space-y-2 rounded-lg border p-4">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <p class="text-sm font-medium">{{ template.name }}</p>
+                                <p class="text-xs text-muted-foreground">
+                                    {{ template.category }} · {{ template.language }} · {{ template.status }}
+                                </p>
+                            </div>
+                            <Button size="sm" variant="outline" @click="deleteTemplate(template)">
+                                <Trash2 class="size-4" />
+                            </Button>
+                        </div>
+                        <p v-if="template.header" class="text-sm font-medium">{{ template.header }}</p>
+                        <p class="text-sm whitespace-pre-line">{{ template.body }}</p>
+                        <p v-if="template.footer" class="text-xs text-muted-foreground">{{ template.footer }}</p>
+                    </div>
+                </CardContent>
+            </Card>
+        </div>
+
+        <div v-else-if="activeTab === 'deals'" class="space-y-4">
+            <Card>
+                <CardHeader>
+                    <CardTitle class="text-base">New deal</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <form class="grid gap-3 sm:grid-cols-4" @submit.prevent="createDeal">
+                        <div class="grid gap-2 sm:col-span-2">
+                            <Label for="deal-title">Deal</Label>
+                            <Input id="deal-title" v-model="dealForm.title" maxlength="120" required placeholder="Table for 20 — company dinner" />
+                            <InputError :message="dealForm.errors.title" />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="deal-contact">Contact</Label>
+                            <Input id="deal-contact" v-model="dealForm.contact_name" maxlength="80" placeholder="Ada" />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="deal-phone">Phone</Label>
+                            <Input id="deal-phone" v-model="dealForm.contact_phone" maxlength="40" placeholder="15551234567" />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="deal-value">Value</Label>
+                            <Input id="deal-value" v-model.number="dealForm.amount" type="number" min="0" step="0.01" />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="deal-stage">Stage</Label>
+                            <select id="deal-stage" v-model="dealForm.stage" class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
+                                <option v-for="stage in props.dealStages" :key="stage" :value="stage">{{ stage }}</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-2 flex items-end">
+                            <Button type="submit" :disabled="dealForm.processing">
+                                <Plus class="size-4" />
+                                {{ dealForm.processing ? 'Saving…' : 'Add deal' }}
+                            </Button>
+                        </div>
+                    </form>
+                </CardContent>
+            </Card>
+
+            <div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-5">
+                <Card v-for="stage in props.dealStages" :key="stage">
+                    <CardHeader class="space-y-1">
+                        <CardTitle class="text-sm capitalize">{{ stage }}</CardTitle>
+                        <p class="text-xs text-muted-foreground">
+                            {{ props.deals.filter((deal) => deal.stage === stage).length }} deal(s)
+                        </p>
+                    </CardHeader>
+                    <CardContent class="space-y-3">
+                        <div v-for="deal in props.deals.filter((entry) => entry.stage === stage)" :key="deal.id" class="space-y-2 rounded-lg border p-3">
+                            <p class="text-sm font-medium">{{ deal.title }}</p>
+                            <p class="text-xs text-muted-foreground">
+                                {{ deal.contact_name || deal.contact_phone || 'No contact' }}
+                            </p>
+                            <p class="text-sm font-semibold">{{ deal.currency }} {{ deal.value }}</p>
+
+                            <select :value="deal.stage" class="h-7 w-full rounded-md border border-input bg-transparent px-2 text-xs" @change="moveDeal(deal, ($event.target as HTMLSelectElement).value)">
+                                <option v-for="entry in props.dealStages" :key="entry" :value="entry">{{ entry }}</option>
+                            </select>
+
+                            <div class="space-y-1">
+                                <label v-for="task in deal.tasks" :key="task.id" class="flex items-start gap-2 text-xs">
+                                    <input type="checkbox" class="mt-0.5 size-3" :checked="Boolean(task.completed_at)" @change="toggleDealTask(deal, task)" />
+                                    <span :class="task.completed_at ? 'line-through text-muted-foreground' : ''">{{ task.title }}</span>
+                                </label>
+                                <form class="flex gap-1" @submit.prevent="addDealTask(deal)">
+                                    <Input
+                                        :model-value="taskInputs[deal.id] ?? ''"
+                                        class="h-7 text-xs"
+                                        maxlength="120"
+                                        placeholder="Follow-up task"
+                                        @update:model-value="
+                                            (value: string | number) =>
+                                                (taskInputs[deal.id] = String(value))
+                                        "
+                                    />
+                                    <Button type="submit" size="sm" variant="ghost">
+                                        <Plus class="size-3" />
+                                    </Button>
+                                </form>
+                            </div>
+
+                            <Button size="sm" variant="outline" class="w-full" @click="deleteDeal(deal)">
+                                <Trash2 class="size-4" />
+                                Delete
+                            </Button>
+                        </div>
+                    </CardContent>
+                </Card>
+            </div>
+        </div>
+
+        <div v-else-if="activeTab === 'developers'">
+            <Card>
+                <CardHeader>
+                    <CardTitle class="text-base">API keys</CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        Use these keys with the public API at <code class="text-xs">{{ props.apiEndpoint }}</code>. Send them as a Bearer token.
+                    </p>
+                </CardHeader>
+                <CardContent class="space-y-4">
+                    <form class="flex flex-wrap items-end gap-2" @submit.prevent="createApiKey">
+                        <div class="grid flex-1 gap-2">
+                            <Label for="api-key-name">Key name</Label>
+                            <Input id="api-key-name" v-model="apiKeyForm.name" maxlength="60" required placeholder="Website integration" />
+                            <InputError :message="apiKeyForm.errors.name" />
+                        </div>
+                        <Button type="submit" :disabled="apiKeyForm.processing">
+                            <Plus class="size-4" />
+                            Create key
+                        </Button>
+                    </form>
+
+                    <p v-if="props.apiKeys.length === 0" class="text-sm text-muted-foreground">
+                        No API keys yet.
+                    </p>
+                    <div v-for="key in props.apiKeys" :key="key.id" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+                        <div>
+                            <p class="text-sm font-medium">{{ key.name }}</p>
+                            <p class="text-xs text-muted-foreground">
+                                Created {{ key.created_at }}
+                                <span v-if="key.last_used_at"> · last used {{ key.last_used_at }}</span>
+                            </p>
+                        </div>
+                        <Button size="sm" variant="outline" @click="revokeApiKey(key.id)">
+                            <Trash2 class="size-4" />
+                            Revoke
+                        </Button>
+                    </div>
+                </CardContent>
+            </Card>
+        </div>
+
         <div
             v-else-if="activeTab === 'settings'"
             class="grid items-start gap-6 lg:grid-cols-[1.4fr_1fr]"
         >
+            <SendingBudget class="lg:col-span-2" :limit="props.budget.limit" />
             <Card>
                 <CardHeader>
                     <CardTitle class="text-base">WhatsApp Cloud API</CardTitle>
