@@ -85,9 +85,9 @@ const modules: Module[] = [
         ],
     },
     {
-        title: t('Résumé studio'),
+        title: t('Resume studio'),
         description: t(
-            'Turn your experience into a clean résumé you can publish as a link or print.',
+            'Turn your experience into a clean resume you can publish as a link or print.',
         ),
         icon: FileText,
         points: [
@@ -191,7 +191,7 @@ const steps = [
     {
         title: t('Switch on what you need'),
         description: t(
-            'Links, menu, résumé, widgets or automations — pay only for the tools you use.',
+            'Links, menu, resume, widgets or automations — pay only for the tools you use.',
         ),
     },
     {
@@ -231,7 +231,7 @@ const faqs = [
     {
         question: t('Can one account run my bio page and my restaurant?'),
         answer: t(
-            'Yes. The same login manages your bio page, short links, résumés, widgets, restaurant menu, orders and automations, with team members invited per restaurant.',
+            'Yes. The same login manages your bio page, short links, resumes, widgets, restaurant menu, orders and automations, with team members invited per restaurant.',
         ),
     },
     {
@@ -303,7 +303,7 @@ const year = new Date().getFullYear();
                         >
                             {{
                                 t(
-                                    ':name brings your link-in-bio page, short links, résumé, digital menu and social automation together — with analytics that show what actually brings people back.',
+                                    ':name brings your link-in-bio page, short links, resume, digital menu and social automation together — with analytics that show what actually brings people back.',
                                     { name: $page.props.name },
                                 )
                             }}
@@ -1072,7 +1072,7 @@ const year = new Date().getFullYear();
                                 </li>
                                 <li class="flex items-start gap-2">
                                     <Check class="mt-0.5 size-4 shrink-0 text-indigo-600" />
-                                    {{ t('Short links, QR codes and résumés') }}
+                                    {{ t('Short links, QR codes and resumes') }}
                                 </li>
                             </ul>
                             <Link
