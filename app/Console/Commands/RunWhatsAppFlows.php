@@ -12,23 +12,29 @@ class RunWhatsAppFlows extends Command
      *
      * @var string
      */
-    protected $signature = 'whatsapp:run-flows';
+    protected $signature = 'whatsapp:run-flows {--prune-days= : Stop runs idle for this many days}';
 
     /**
      * The console command description.
      *
      * @var string
      */
-    protected $description = 'Advance WhatsApp automation flows that are due';
+    protected $description = 'Advance WhatsApp automation flows that are due and clean up stale runs';
 
     /**
      * Execute the console command.
      */
     public function handle(WhatsAppFlowRunner $runner): int
     {
+        $days = (int) ($this->option('prune-days') ?: WhatsAppFlowRunner::STALE_DAYS);
+
+        $pruned = $runner->prune($days);
         $count = $runner->runDue();
 
-        $this->info(__(':count flow session(s) advanced.', ['count' => $count]));
+        $this->info(__(':count flow session(s) advanced, :pruned stale run(s) stopped.', [
+            'count' => $count,
+            'pruned' => $pruned,
+        ]));
 
         return self::SUCCESS;
     }

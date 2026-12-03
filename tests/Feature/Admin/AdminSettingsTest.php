@@ -542,3 +542,25 @@ test('payment gateway credentials are saved and never exposed', function () {
     expect(app(SettingsService::class)->get('stripe_secret_key'))->toBe('sk_test_abc')
         ->and(app(SettingsService::class)->get('paddle_api_key'))->toBe('pdl_sdbx_abc');
 });
+
+test('webhook verify tokens are shown so they can be copied into Meta', function () {
+    $admin = User::factory()->create(['is_admin' => true]);
+
+    app(SettingsService::class)->setMany([
+        'whatsapp_verify_token' => 'wa-verify-123',
+        'whatsapp_app_secret' => 'wa-app-secret',
+        'facebook_verify_token' => 'fb-verify-123',
+        'instagram_verify_token' => 'ig-verify-123',
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('admin.settings.group', ['group' => 'whatsapp']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('whatsappVerifyToken', 'wa-verify-123')
+            ->where('whatsappVerifyTokenSet', true)
+            ->where('facebookVerifyToken', 'fb-verify-123')
+            ->where('instagramVerifyToken', 'ig-verify-123')
+            ->where('settings.whatsapp_verify_token', '')
+            ->where('settings.whatsapp_app_secret', ''));
+});

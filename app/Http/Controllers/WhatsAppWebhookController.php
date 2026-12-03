@@ -106,6 +106,10 @@ class WhatsAppWebhookController extends Controller
             ?? $message['button']['text']
             ?? $message['interactive']['button_reply']['title']
             ?? $message['interactive']['list_reply']['title']
+            ?? $message['image']['caption']
+            ?? $message['video']['caption']
+            ?? $message['document']['caption']
+            ?? $message['document']['filename']
             ?? null;
 
         $contact = $profile->whatsappContacts()->firstOrCreate(
@@ -146,6 +150,10 @@ class WhatsAppWebhookController extends Controller
             }
 
             if (app(AutomationGuard::class)->blocked($profile, 'whatsapp', $from)) {
+                return;
+            }
+
+            if (app(WhatsAppFlowRunner::class)->resumeWaiting($profile, $from, $body)) {
                 return;
             }
 
@@ -215,17 +223,51 @@ class WhatsAppWebhookController extends Controller
 
         $state = strtolower((string) ($status['status'] ?? ''));
 
-        $values = match ($state) {
-            'delivered' => ['status' => 'delivered'],
-            'read' => ['status' => 'read'],
-            'failed' => [
-                'status' => 'failed',
-                'error' => (string) ($status['errors'][0]['title'] ?? 'WhatsApp reported a failed message.'),
-            ],
-            default => ['status' => 'sent'],
-        };
+        $rank = ['sent' => 1, 'delivered' => 2, 'read' => 3, 'failed' => 4];
+        $current = $message->status;
+
+        $values = ['status' => $current];
+
+        if (($rank[$state] ?? 0) >= ($rank[$current] ?? 0)) {
+            $values = match ($state) {
+                'delivered' => ['status' => 'delivered'],
+                'read' => ['status' => 'read'],
+                'failed' => [
+                    'status' => 'failed',
+                    'error' => $this->errorText((array) ($status['errors'] ?? [])),
+                ],
+                'sent' => ['status' => 'sent'],
+                default => ['status' => $current],
+            };
+        }
+
+        $meta = (array) $message->meta;
+        $history = (array) ($meta['statuses'] ?? []);
+        $history[] = [
+            'status' => $state,
+            'timestamp' => $status['timestamp'] ?? null,
+            'recipient_id' => $status['recipient_id'] ?? null,
+            'errors' => (array) ($status['errors'] ?? []),
+        ];
+        $meta['statuses'] = $history;
+        $values['meta'] = $meta;
 
         $message->update($values);
+    }
+
+    /**
+     * Build a readable "code: title" string from Meta's error list.
+     *
+     * @param  array<int, array<string, mixed>>  $errors
+     */
+    private function errorText(array $errors): string
+    {
+        $first = (array) ($errors[0] ?? []);
+        $title = (string) ($first['title'] ?? $first['message'] ?? 'WhatsApp reported a failed message.');
+
+        return isset($first['code'])
+            ? (string) $first['code'].': '.$title
+            : $title;
     }
 
     /**

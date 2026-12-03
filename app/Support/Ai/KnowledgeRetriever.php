@@ -3,14 +3,18 @@
 namespace App\Support\Ai;
 
 use App\Models\BusinessKnowledge;
+use App\Models\KnowledgeChunk;
+use App\Models\KnowledgeDocument;
 use App\Models\User;
+use App\Services\Ai\EmbeddingClient;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
- * Finds the business facts most relevant to an incoming question.
+ * Finds the business facts and document passages most relevant to a question.
  *
- * A small lexical scorer is enough for the handful of entries a small
- * business writes, and it needs no embedding model or extra storage.
+ * Passages are compared by embedding when a Google key can produce vectors, and
+ * by keyword overlap otherwise, so retrieval keeps working without an AI key.
  */
 class KnowledgeRetriever
 {
@@ -27,7 +31,19 @@ class KnowledgeRetriever
     ];
 
     /**
-     * The most relevant active entries for a question.
+     * Passages read per question, at most.
+     */
+    private const CHUNK_SCAN_LIMIT = 300;
+
+    /**
+     * The similarity a passage needs before an embedding match counts.
+     */
+    private const MIN_SIMILARITY = 0.45;
+
+    public function __construct(private readonly EmbeddingClient $embeddings) {}
+
+    /**
+     * The most relevant active fact sheets for a question.
      *
      * @return Collection<int, BusinessKnowledge>
      */
@@ -66,23 +82,84 @@ class KnowledgeRetriever
     }
 
     /**
-     * The facts formatted for a prompt, or an empty array when nothing matches.
+     * The most relevant passages from indexed knowledge sources.
+     *
+     * @return Collection<int, KnowledgeChunk>
+     */
+    public function documentExcerpts(User $user, string $question, int $limit = 3): Collection
+    {
+        $terms = $this->terms($question);
+
+        if ($terms === []) {
+            return collect();
+        }
+
+        $chunks = KnowledgeChunk::query()
+            ->with('document')
+            ->where('user_id', $user->id)
+            ->whereHas('document', fn ($query) => $query->where('status', KnowledgeDocument::STATUS_READY))
+            ->latest('id')
+            ->limit(self::CHUNK_SCAN_LIMIT)
+            ->get();
+
+        if ($chunks->isEmpty()) {
+            return collect();
+        }
+
+        $vector = $this->embeddings->embed($question);
+
+        if (is_array($vector)) {
+            $matches = $chunks
+                ->map(fn (KnowledgeChunk $chunk): array => [
+                    'chunk' => $chunk,
+                    'score' => is_array($chunk->embedding) ? $this->cosine($vector, $chunk->embedding) : 0.0,
+                ])
+                ->filter(fn (array $row): bool => $row['score'] >= self::MIN_SIMILARITY)
+                ->sortByDesc('score')
+                ->take($limit)
+                ->values();
+
+            if ($matches->isNotEmpty()) {
+                return $matches->pluck('chunk')->values();
+            }
+        }
+
+        $scored = [];
+
+        foreach ($chunks as $chunk) {
+            $hits = count(array_intersect($terms, $this->terms($chunk->content)));
+
+            if ($hits > 0) {
+                $scored[] = ['score' => $hits, 'chunk' => $chunk];
+            }
+        }
+
+        usort($scored, fn (array $left, array $right): int => $right['score'] <=> $left['score']);
+
+        return collect($scored)
+            ->take($limit)
+            ->pluck('chunk')
+            ->values();
+    }
+
+    /**
+     * The facts and passages formatted for a prompt, or an empty array on no match.
      *
      * @return array<string, string>
      */
     public function contextFor(User $user, string $question): array
     {
-        $entries = $this->for($user, $question);
-
-        if ($entries->isEmpty()) {
-            return [];
-        }
-
-        $facts = $entries
+        $facts = $this->for($user, $question)
             ->map(fn (BusinessKnowledge $entry): string => $entry->title.': '.$entry->content)
             ->implode("\n");
 
-        return ['business_facts' => $facts];
+        $excerpts = $this->documentExcerpts($user, $question)
+            ->map(fn (KnowledgeChunk $chunk): string => ($chunk->document?->title ?? 'Document').': '.$chunk->content)
+            ->implode("\n\n");
+
+        $context = trim(implode("\n\n", array_filter([$facts, $excerpts])));
+
+        return $context === '' ? [] : ['business_facts' => Str::limit($context, 6000, '')];
     }
 
     /**
@@ -101,5 +178,39 @@ class KnowledgeRetriever
         )));
 
         return $terms;
+    }
+
+    /**
+     * Cosine similarity between two vectors.
+     *
+     * @param  array<int, mixed>  $left
+     * @param  array<int, mixed>  $right
+     */
+    private function cosine(array $left, array $right): float
+    {
+        $size = min(count($left), count($right));
+
+        if ($size === 0) {
+            return 0.0;
+        }
+
+        $dot = 0.0;
+        $leftNorm = 0.0;
+        $rightNorm = 0.0;
+
+        for ($index = 0; $index < $size; $index++) {
+            $a = (float) $left[$index];
+            $b = (float) $right[$index];
+
+            $dot += $a * $b;
+            $leftNorm += $a * $a;
+            $rightNorm += $b * $b;
+        }
+
+        if ($leftNorm <= 0.0 || $rightNorm <= 0.0) {
+            return 0.0;
+        }
+
+        return $dot / (sqrt($leftNorm) * sqrt($rightNorm));
     }
 }

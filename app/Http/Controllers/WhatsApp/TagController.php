@@ -12,6 +12,13 @@ use Inertia\Inertia;
 class TagController extends Controller
 {
     /**
+     * Colours handed out to new labels, so a fresh inbox still looks organised.
+     *
+     * @var array<int, string>
+     */
+    private const PALETTE = ['#2563eb', '#059669', '#d97706', '#dc2626', '#7c3aed', '#0891b2'];
+
+    /**
      * Create a label for conversations.
      */
     public function store(Request $request): RedirectResponse
@@ -25,9 +32,13 @@ class TagController extends Controller
                 'max:40',
                 Rule::unique('whatsapp_tags', 'name')->where('profile_id', $profile->id),
             ],
+            'color' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ]);
 
-        $profile->whatsappTags()->create(['name' => $data['name']]);
+        $profile->whatsappTags()->create([
+            'name' => $data['name'],
+            'color' => $data['color'] ?? self::PALETTE[$profile->whatsappTags()->count() % count(self::PALETTE)],
+        ]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Tag created.')]);
 

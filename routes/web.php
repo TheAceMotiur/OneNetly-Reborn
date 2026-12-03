@@ -5,6 +5,8 @@ use App\Http\Controllers\AdsTxtController;
 use App\Http\Controllers\Ai\AssistantController;
 use App\Http\Controllers\Ai\FeedbackController;
 use App\Http\Controllers\Ai\KnowledgeController;
+use App\Http\Controllers\Ai\KnowledgeDocumentController;
+use App\Http\Controllers\Ai\UsageController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AnalyticsExportController;
 use App\Http\Controllers\DashboardController;
@@ -40,6 +42,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('knowledge', [KnowledgeController::class, 'store'])->name('knowledge.store');
     Route::patch('knowledge/{entry}', [KnowledgeController::class, 'update'])->name('knowledge.update');
     Route::delete('knowledge/{entry}', [KnowledgeController::class, 'destroy'])->name('knowledge.destroy');
+
+    Route::post('knowledge/documents', [KnowledgeDocumentController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('knowledge.documents.store');
+    Route::delete('knowledge/documents/{document}', [KnowledgeDocumentController::class, 'destroy'])
+        ->name('knowledge.documents.destroy');
+    Route::get('ai/usage', UsageController::class)->name('ai.usage');
+
     Route::get('analytics', AnalyticsController::class)->name('analytics');
     Route::get('analytics/export', AnalyticsExportController::class)->name('analytics.export');
     Route::get('purchases', [PurchaseController::class, 'index'])->name('purchases.index');
@@ -80,6 +90,7 @@ Route::get('refunds', [PageController::class, 'refunds'])->name('pages.refunds')
 require __DIR__.'/admin.php';
 require __DIR__.'/settings.php';
 require __DIR__.'/whatsapp.php';
+require __DIR__.'/sms.php';
 require __DIR__.'/facebook.php';
 require __DIR__.'/email-marketing.php';
 require __DIR__.'/instagram.php';

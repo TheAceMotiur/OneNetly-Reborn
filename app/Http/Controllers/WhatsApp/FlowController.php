@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\WhatsApp;
 
 use App\Http\Controllers\Controller;
+use App\Models\Profile;
 use App\Models\WhatsAppFlow;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class FlowController extends Controller
 
         $data = $request->validate($this->rules(creating: true));
 
-        $steps = $this->normaliseSteps($data['steps']);
+        $steps = $this->normaliseSteps($data['steps'], $profile);
 
         $this->assertTargetsExist($steps);
 
@@ -53,7 +54,7 @@ class FlowController extends Controller
         $data = $request->validate($this->rules(creating: false));
 
         if (isset($data['steps'])) {
-            $steps = $this->normaliseSteps($data['steps']);
+            $steps = $this->normaliseSteps($data['steps'], $profile);
 
             $this->assertTargetsExist($steps);
 
@@ -103,9 +104,26 @@ class FlowController extends Controller
             'steps.*.minutes' => ['required_if:steps.*.type,delay', 'nullable', 'integer', 'min:1', 'max:10080'],
             'steps.*.name' => ['required_if:steps.*.type,tag', 'nullable', 'string', 'max:40'],
             'steps.*.field' => ['required_if:steps.*.type,condition', Rule::in(WhatsAppFlow::CONDITIONS)],
-            'steps.*.value' => ['required_if:steps.*.type,condition', 'nullable', 'string', 'max:80'],
+            'steps.*.value' => [
+                'required_if:steps.*.type,condition',
+                'required_if:steps.*.type,assign',
+                'nullable',
+                'string',
+                'max:500',
+            ],
             'steps.*.when_matched' => ['nullable', 'string', 'max:20'],
             'steps.*.when_not' => ['nullable', 'string', 'max:20'],
+            'steps.*.url' => ['required_if:steps.*.type,webhook', 'nullable', 'url:http,https', 'max:500'],
+            'steps.*.payload' => ['nullable', 'string', 'max:2000'],
+            'steps.*.variable' => [
+                'required_if:steps.*.type,assign',
+                'required_if:steps.*.type,form',
+                'nullable',
+                'string',
+                'max:40',
+                'regex:/^[a-z][a-z0-9_]*$/',
+            ],
+            'steps.*.flow_id' => ['required_if:steps.*.type,subflow', 'nullable', 'integer'],
         ];
     }
 
@@ -115,7 +133,7 @@ class FlowController extends Controller
      * @param  array<int, array<string, mixed>>  $steps
      * @return array<int, array<string, mixed>>
      */
-    private function normaliseSteps(array $steps): array
+    private function normaliseSteps(array $steps, Profile $profile): array
     {
         $used = [];
         $normalised = [];
@@ -148,6 +166,35 @@ class FlowController extends Controller
                     'when_matched' => (string) ($step['when_matched'] ?? ''),
                     'when_not' => (string) ($step['when_not'] ?? ''),
                 ],
+                WhatsAppFlow::STEP_ASSIGN => [
+                    'id' => $id,
+                    'type' => WhatsAppFlow::STEP_ASSIGN,
+                    'variable' => strtolower(trim((string) ($step['variable'] ?? ''))),
+                    'value' => (string) ($step['value'] ?? ''),
+                ],
+                WhatsAppFlow::STEP_WEBHOOK => [
+                    'id' => $id,
+                    'type' => WhatsAppFlow::STEP_WEBHOOK,
+                    'url' => trim((string) ($step['url'] ?? '')),
+                    'payload' => (string) ($step['payload'] ?? ''),
+                ],
+                WhatsAppFlow::STEP_SUBFLOW => [
+                    'id' => $id,
+                    'type' => WhatsAppFlow::STEP_SUBFLOW,
+                    'flow_id' => $this->subflowId($step, $profile),
+                ],
+                WhatsAppFlow::STEP_FORM => [
+                    'id' => $id,
+                    'type' => WhatsAppFlow::STEP_FORM,
+                    'body' => (string) ($step['body'] ?? ''),
+                    'variable' => strtolower(trim((string) ($step['variable'] ?? ''))),
+                ],
+                WhatsAppFlow::STEP_APPOINTMENT => [
+                    'id' => $id,
+                    'type' => WhatsAppFlow::STEP_APPOINTMENT,
+                    'body' => (string) ($step['body'] ?? ''),
+                    'name' => trim((string) ($step['name'] ?? '')),
+                ],
                 default => [
                     'id' => $id,
                     'type' => WhatsAppFlow::STEP_MESSAGE,
@@ -157,6 +204,29 @@ class FlowController extends Controller
         }
 
         return $normalised;
+    }
+
+    /**
+     * A subflow must point at another flow on this same page.
+     *
+     * @param  array<string, mixed>  $step
+     */
+    private function subflowId(array $step, Profile $profile): int
+    {
+        $id = (int) ($step['flow_id'] ?? 0);
+
+        $exists = WhatsAppFlow::query()
+            ->where('profile_id', $profile->id)
+            ->whereKey($id)
+            ->exists();
+
+        if (! $exists) {
+            throw ValidationException::withMessages([
+                'steps' => __('A subflow step points at a flow that no longer exists. Pick it again.'),
+            ]);
+        }
+
+        return $id;
     }
 
     /**

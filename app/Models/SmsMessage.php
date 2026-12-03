@@ -16,6 +16,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $reservation_id
  * @property string $recipient
  * @property string $body
+ * @property string $provider
+ * @property string|null $external_id
  * @property string $status
  * @property string|null $sms_batch_id
  * @property string|null $error
@@ -26,7 +28,7 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable([
     'profile_id', 'order_id', 'reservation_id', 'recipient', 'body',
-    'status', 'sms_batch_id', 'error', 'sent_at', 'delivered_at',
+    'provider', 'external_id', 'status', 'sms_batch_id', 'error', 'sent_at', 'delivered_at',
 ])]
 class SmsMessage extends Model
 {

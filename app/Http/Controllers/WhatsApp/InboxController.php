@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AutomationPause;
 use App\Models\Profile;
 use App\Models\WhatsAppContact;
+use App\Models\WhatsAppTemplate;
 use App\Services\FacebookClient;
 use App\Services\Inbox\UnifiedInbox;
 use App\Services\InstagramClient;
@@ -29,11 +30,13 @@ class InboxController extends Controller
             'channel' => ['nullable', Rule::in(InboxChannel::values())],
             'phone' => ['required', 'string', 'max:40'],
             'name' => ['nullable', 'string', 'max:80'],
-            'body' => ['required_without:media_url', 'nullable', 'string', 'max:4000'],
-            'media_url' => ['nullable', 'url', 'max:2048', 'required_without:body'],
-            'media_type' => ['nullable', 'in:image,document,video'],
+            'body' => ['required_without_all:media_url,template_name', 'nullable', 'string', 'max:4000'],
+            'media_url' => ['nullable', 'url', 'max:2048', 'required_without_all:body,template_name'],
+            'media_type' => ['nullable', 'in:image,document,video,audio'],
             'template_name' => ['nullable', 'string', 'max:80'],
             'language' => ['nullable', 'string', 'max:10'],
+            'template_params' => ['nullable', 'array', 'max:10'],
+            'template_params.*' => ['nullable', 'string', 'max:1024'],
         ]);
 
         $channel = InboxChannel::from($data['channel'] ?? InboxChannel::Whatsapp->value);
@@ -55,7 +58,72 @@ class InboxController extends Controller
             return $this->sendOnMetaChannel($profile, $channel, $handle, $data, $name);
         }
 
+        if (blank($data['template_name'] ?? null) && ! $this->withinSessionWindow($profile, $handle)) {
+            Inertia::flash('toast', [
+                'type' => 'error',
+                'message' => __("WhatsApp's 24-hour window is closed for this contact. Send an approved template instead, or wait for the customer to message you."),
+            ]);
+
+            return back();
+        }
+
         return $this->sendOnWhatsApp($profile, $handle, $data, $name);
+    }
+
+    /**
+     * Determine whether the customer messaged this business in the last 24 hours.
+     */
+    private function withinSessionWindow(Profile $profile, string $phone): bool
+    {
+        $normalised = WhatsAppContact::normalisePhone($phone);
+
+        if ($normalised === '') {
+            return false;
+        }
+
+        return $profile->whatsappMessages()
+            ->where('channel', 'whatsapp')
+            ->where('direction', 'inbound')
+            ->where('contact_phone', $normalised)
+            ->where('created_at', '>=', now()->subDay())
+            ->exists();
+    }
+
+    /**
+     * Resolve the body variables for an approved template.
+     *
+     * @param  array<int, string|null>  $params
+     * @return array<int, string>
+     */
+    private function templateParameters(
+        Profile $profile,
+        string $template,
+        string $language,
+        array $params,
+        ?string $contactName,
+    ): array {
+        $values = collect($params)
+            ->map(fn (mixed $value): string => trim((string) $value))
+            ->filter(fn (string $value): bool => $value !== '')
+            ->values()
+            ->all();
+
+        if ($values !== []) {
+            return $values;
+        }
+
+        $row = $profile->whatsappTemplates()
+            ->where('name', $template)
+            ->where('language', $language)
+            ->first();
+
+        $count = $row instanceof WhatsAppTemplate
+            ? (int) preg_match_all('/\{\{\s*\d+\s*\}\}/', (string) $row->body)
+            : 0;
+
+        return $count > 0
+            ? array_fill(0, $count, $contactName ?: (string) __('there'))
+            : [];
     }
 
     /**
@@ -77,12 +145,20 @@ class InboxController extends Controller
                 $name,
             );
         } elseif (filled($data['template_name'] ?? null)) {
+            $language = (string) ($data['language'] ?? 'en_US');
+
             $message = $client->sendTemplate(
                 $profile,
                 $phone,
                 (string) $data['template_name'],
-                (string) ($data['language'] ?? 'en_US'),
-                [$name ?? (string) __('there')],
+                $language,
+                $this->templateParameters(
+                    $profile,
+                    (string) $data['template_name'],
+                    $language,
+                    (array) ($data['template_params'] ?? []),
+                    $name,
+                ),
                 $name,
             );
         } else {

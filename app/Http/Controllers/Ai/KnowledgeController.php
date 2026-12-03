@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Ai;
 
 use App\Http\Controllers\Controller;
 use App\Models\BusinessKnowledge;
+use App\Models\KnowledgeDocument;
 use App\Models\User;
 use App\Services\Ai\AiAssistant;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +32,23 @@ class KnowledgeController extends Controller
                     'content' => $entry->content,
                     'is_active' => $entry->is_active,
                     'updated_at' => $entry->updated_at?->toDayDateTimeString(),
+                ])
+                ->all(),
+            'documents' => KnowledgeDocument::query()
+                ->where('user_id', $user->id)
+                ->latest('id')
+                ->get()
+                ->map(fn (KnowledgeDocument $document): array => [
+                    'id' => $document->id,
+                    'title' => $document->title,
+                    'source_type' => $document->source_type,
+                    'source_label' => $document->sourceLabel(),
+                    'source_ref' => $document->source_ref,
+                    'status' => $document->status,
+                    'error' => $document->error,
+                    'chunk_count' => $document->chunk_count,
+                    'embedded_count' => $document->embedded_count,
+                    'indexed_at' => $document->indexed_at?->toDayDateTimeString(),
                 ])
                 ->all(),
             'aiEnabled' => app(AiAssistant::class)->enabled(),

@@ -64,6 +64,55 @@ class WhatsAppMessage extends Model
     }
 
     /**
+     * The inbound media kind carried by this message, if any.
+     */
+    public function mediaKind(): ?string
+    {
+        return in_array($this->message_type, ['image', 'document', 'audio', 'video', 'sticker'], true)
+            ? $this->message_type
+            : null;
+    }
+
+    /**
+     * The Meta media ID for an inbound attachment.
+     */
+    public function mediaId(): ?string
+    {
+        $kind = $this->mediaKind();
+
+        if ($kind === null) {
+            return null;
+        }
+
+        $id = data_get($this->meta, $kind.'.id');
+
+        return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    /**
+     * A safe filename for an inbound attachment.
+     */
+    public function mediaFilename(): string
+    {
+        $kind = $this->mediaKind() ?? 'file';
+        $name = data_get($this->meta, $kind.'.filename');
+
+        if (is_string($name) && $name !== '') {
+            return $name;
+        }
+
+        $extension = match ($kind) {
+            'image' => 'jpg',
+            'audio' => 'ogg',
+            'video' => 'mp4',
+            'sticker' => 'webp',
+            default => 'bin',
+        };
+
+        return $kind.'-'.$this->id.'.'.$extension;
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>

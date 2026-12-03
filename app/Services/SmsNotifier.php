@@ -5,11 +5,11 @@ namespace App\Services;
 use App\Models\Order;
 use App\Models\Profile;
 use App\Models\Reservation;
-use Illuminate\Support\Str;
+use App\Services\Sms\SmsGateway;
 
 class SmsNotifier
 {
-    public function __construct(private readonly TextBeeClient $client) {}
+    public function __construct(private readonly SmsGateway $gateway) {}
 
     /**
      * Send a guest the status of their order.
@@ -116,6 +116,6 @@ class SmsNotifier
             return;
         }
 
-        $this->client->send(Str::limit(trim((string) $recipient), 40, ''), $body, $profile, $order, $reservation);
+        $this->gateway->send($profile, (string) $recipient, $body, $order, $reservation);
     }
 }

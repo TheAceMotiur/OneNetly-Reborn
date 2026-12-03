@@ -77,6 +77,7 @@ Route::middleware(['auth', 'verified', 'tool:whatsapp'])->prefix('whatsapp')->na
     Route::patch('saved-replies/{savedReply}', [SavedReplyController::class, 'update'])->name('saved-replies.update');
     Route::delete('saved-replies/{savedReply}', [SavedReplyController::class, 'destroy'])->name('saved-replies.destroy');
 
+    Route::get('messages/{message}/media', [MessageController::class, 'media'])->name('messages.media');
     Route::patch('messages/{message}', [MessageController::class, 'update'])->name('messages.update');
     Route::delete('messages/{message}', [MessageController::class, 'destroy'])->name('messages.destroy');
     Route::post('messages/{message}/retry', [MessageController::class, 'retry'])->name('messages.retry');

@@ -522,6 +522,26 @@ class Profile extends Model
     }
 
     /**
+     * The phone numbers this page may text.
+     *
+     * @return HasMany<SmsContact, $this>
+     */
+    public function smsContacts(): HasMany
+    {
+        return $this->hasMany(SmsContact::class)->latest('id');
+    }
+
+    /**
+     * The SMS campaigns this page has created.
+     *
+     * @return HasMany<SmsCampaign, $this>
+     */
+    public function smsCampaigns(): HasMany
+    {
+        return $this->hasMany(SmsCampaign::class)->latest('id');
+    }
+
+    /**
      * The editable automation messages for this page.
      *
      * @return HasMany<WhatsAppAutomation, $this>

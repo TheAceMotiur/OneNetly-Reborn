@@ -114,6 +114,49 @@ class GoogleAiStudio implements AiProvider
         );
     }
 
+    /**
+     * Read the text of a document (such as a PDF) sent inline as base64.
+     *
+     * @throws AiRequestFailed when Google rejects the request or returns nothing.
+     */
+    public function extractText(string $base64, string $mimeType): string
+    {
+        $response = Http::timeout(120)
+            ->acceptJson()
+            ->withHeaders(['x-goog-api-key' => $this->apiKey])
+            ->post($this->endpoint(), [
+                'contents' => [[
+                    'role' => 'user',
+                    'parts' => [
+                        ['inline_data' => ['mime_type' => $mimeType, 'data' => $base64]],
+                        ['text' => 'Extract every piece of readable text from this document, in reading order. '
+                            .'Keep headings and line breaks. Do not summarise, translate, explain or add commentary. '
+                            .'Reply with the text only.'],
+                    ],
+                ]],
+                'generationConfig' => [
+                    'temperature' => 0,
+                    'maxOutputTokens' => 8192,
+                ],
+            ]);
+
+        if ($response->failed()) {
+            throw new AiRequestFailed(
+                __('The AI provider rejected the document.'),
+                $response->status(),
+                $response->body(),
+            );
+        }
+
+        $text = $this->textFrom($response);
+
+        if ($text === '') {
+            throw new AiRequestFailed(__('The AI provider returned no text for the document.'));
+        }
+
+        return $text;
+    }
+
     public function stream(string $system, string $prompt, int $maxTokens): Generator
     {
         $response = Http::withOptions(['stream' => true])

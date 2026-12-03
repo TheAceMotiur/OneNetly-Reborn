@@ -13,8 +13,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property int $id
  * @property int $profile_id
  * @property string $name
+ * @property string|null $color
  */
-#[Fillable(['profile_id', 'name'])]
+#[Fillable(['profile_id', 'name', 'color'])]
 class WhatsAppTag extends Model
 {
     /** @use HasFactory<WhatsAppTagFactory> */

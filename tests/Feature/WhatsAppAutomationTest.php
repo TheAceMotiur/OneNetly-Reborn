@@ -11,10 +11,12 @@ use App\Models\User;
 use App\Models\WhatsAppAutomation;
 use App\Models\WhatsAppCampaign;
 use App\Models\WhatsAppContact;
+use App\Models\WhatsAppConversation;
 use App\Models\WhatsAppMessage;
 use App\Services\SettingsService;
 use App\Services\WhatsAppCampaignSender;
 use App\Services\WhatsAppNotifier;
+use App\Support\WhatsAppMessageReport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
@@ -86,6 +88,20 @@ test('the whatsapp page shows the connection and default automations', function 
             ->where('connection.enabled', true)
             ->has('automations', 6)
             ->has('stats'));
+});
+
+test('the whatsapp page shows the saved webhook verify token', function () {
+    app(SettingsService::class)->set('whatsapp_verify_token', 'wa-verify-123');
+
+    $owner = User::factory()->withAllTools()->create();
+    $profile = whatsappProfile(['user_id' => $owner->id]);
+
+    $this->actingAs($owner->refresh())
+        ->get(route('whatsapp.index', ['restaurant' => $profile->username]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('connection.webhook_url', route('webhooks.whatsapp'))
+            ->where('connection.verify_token', 'wa-verify-123'));
 });
 
 test('guests cannot open whatsapp automation', function () {
@@ -459,4 +475,143 @@ test('contact sync imports phone numbers from orders', function () {
     expect($contact?->name)->toBe('Ada')
         ->and($contact?->source)->toBe('order')
         ->and($contact?->opted_in)->toBeTrue();
+});
+
+test('free-form inbox replies outside the 24 hour window are rejected', function () {
+    Http::fake();
+
+    $owner = User::factory()->withAllTools()->create();
+    $profile = whatsappProfile(['user_id' => $owner->id]);
+
+    $this->actingAs($owner)
+        ->post(route('whatsapp.inbox.send'), [
+            'channel' => 'whatsapp',
+            'phone' => '15551234567',
+            'body' => 'Hello again',
+        ])
+        ->assertRedirect();
+
+    expect($profile->whatsappMessages()->count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('free-form inbox replies are sent inside the 24 hour window', function () {
+    Http::fake([
+        'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.reply']]]),
+    ]);
+
+    $owner = User::factory()->withAllTools()->create();
+    $profile = whatsappProfile(['user_id' => $owner->id]);
+
+    $inbound = $profile->whatsappMessages()->create([
+        'contact_phone' => '15551234567',
+        'channel' => 'whatsapp',
+        'contact_handle' => '15551234567',
+        'direction' => 'inbound',
+        'message_type' => 'text',
+        'body' => 'Hi there',
+        'status' => 'received',
+    ]);
+    $inbound->created_at = now()->subHour();
+    $inbound->save();
+
+    $this->actingAs($owner)
+        ->post(route('whatsapp.inbox.send'), [
+            'channel' => 'whatsapp',
+            'phone' => '15551234567',
+            'body' => 'Hello again',
+        ])
+        ->assertRedirect();
+
+    $outbound = $profile->whatsappMessages()->where('direction', 'outbound')->first();
+
+    expect($outbound)->not->toBeNull()
+        ->and($outbound?->status)->toBe('sent')
+        ->and($outbound?->external_id)->toBe('wamid.reply');
+
+    Http::assertSent(fn ($request): bool => (string) $request['text']['body'] === 'Hello again');
+});
+
+test('approved templates are sent outside the 24 hour window', function () {
+    Http::fake([
+        'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.template']]]),
+    ]);
+
+    $owner = User::factory()->withAllTools()->create();
+    $profile = whatsappProfile(['user_id' => $owner->id]);
+
+    $profile->whatsappTemplates()->create([
+        'name' => 'order_ready',
+        'category' => 'utility',
+        'language' => 'en_US',
+        'body' => 'Hi {{1}}, order {{2}} is ready.',
+        'status' => 'APPROVED',
+    ]);
+
+    $this->actingAs($owner)
+        ->post(route('whatsapp.inbox.send'), [
+            'channel' => 'whatsapp',
+            'phone' => '15551234567',
+            'template_name' => 'order_ready',
+            'language' => 'en_US',
+            'template_params' => ['Ada', 'A-12'],
+        ])
+        ->assertRedirect();
+
+    $outbound = $profile->whatsappMessages()->where('direction', 'outbound')->first();
+
+    expect($outbound?->message_type)->toBe('template')
+        ->and($outbound?->template_name)->toBe('order_ready');
+
+    Http::assertSent(fn ($request): bool => (string) $request['template']['name'] === 'order_ready'
+        && (string) $request['template']['components'][0]['parameters'][1]['text'] === 'A-12');
+});
+
+test('the inbox exposes label colours and the whatsapp session window', function () {
+    $owner = User::factory()->withAllTools()->create();
+    $profile = whatsappProfile(['user_id' => $owner->id]);
+
+    $this->actingAs($owner)
+        ->post(route('whatsapp.tags.store'), ['name' => 'VIP', 'color' => '#dc2626'])
+        ->assertRedirect();
+
+    expect($profile->whatsappTags()->first()?->color)->toBe('#dc2626');
+
+    $profile->whatsappMessages()->create([
+        'contact_phone' => '15551234567',
+        'channel' => 'whatsapp',
+        'contact_handle' => '15551234567',
+        'contact_name' => 'Ada',
+        'direction' => 'inbound',
+        'message_type' => 'text',
+        'body' => 'Hi there',
+        'status' => 'received',
+    ]);
+
+    WhatsAppConversation::record($profile, '15551234567', 'Ada', true);
+
+    $this->actingAs($owner)
+        ->get(route('whatsapp.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('accountUserId', $owner->id)
+            ->where('tags.0.color', '#dc2626')
+            ->where('conversations.0.window_open', true));
+});
+
+test('delivery reports explain meta error codes', function () {
+    $report = app(WhatsAppMessageReport::class);
+
+    $failed = new WhatsAppMessage([
+        'direction' => 'outbound',
+        'status' => 'failed',
+        'error' => '131047: Re-engagement message',
+    ]);
+    $waiting = new WhatsAppMessage([
+        'direction' => 'outbound',
+        'status' => 'sent',
+    ]);
+
+    expect($report->for($failed)['code'])->toBe('131047')
+        ->and($report->for($failed)['hint'])->toContain('24-hour')
+        ->and($report->for($waiting)['waiting'])->toBeTrue();
 });

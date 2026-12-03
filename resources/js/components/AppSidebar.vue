@@ -4,6 +4,7 @@ import {
     BarChart3,
     Bird,
     Blocks,
+    Bot,
     BookOpen,
     Camera,
     ExternalLink,
@@ -15,6 +16,7 @@ import {
     MessageCircle,
     MessageSquare,
     Receipt,
+    Send,
     ShieldCheck,
     Tag,
     UserRound,
@@ -154,6 +156,11 @@ const workspaceNavItems = computed<NavItem[]>(() => [
         href: '/restaurant',
         icon: Utensils,
     },
+    {
+        title: 'SMS campaigns',
+        href: '/sms',
+        icon: Send,
+    },
 ]);
 
 const insightNavItems = computed<NavItem[]>(() => [
@@ -161,6 +168,11 @@ const insightNavItems = computed<NavItem[]>(() => [
         title: 'Analytics',
         href: analytics(),
         icon: BarChart3,
+    },
+    {
+        title: 'AI usage',
+        href: '/ai/usage',
+        icon: Bot,
     },
     {
         title: 'Inbox',

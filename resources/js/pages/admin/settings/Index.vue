@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from '@lucide/vue';
+import { ArrowDown, ArrowUp, Check, Copy, Plus, Save, Trash2 } from '@lucide/vue';
 import { ref } from 'vue';
 import GatewayTestButton from '@/components/admin/GatewayTestButton.vue';
 import Heading from '@/components/Heading.vue';
@@ -68,6 +68,12 @@ type SettingsValues = {
     mail_from_name: string;
     mail_from_address: string;
     sms_enabled: boolean;
+    sms_provider: string;
+    sms_from: string | null;
+    twilio_account_sid: string | null;
+    twilio_auth_token: string | null;
+    vonage_api_key: string | null;
+    vonage_api_secret: string | null;
     textbee_api_key: string | null;
     textbee_device_id: string | null;
     textbee_webhook_secret: string | null;
@@ -117,11 +123,16 @@ const props = defineProps<{
     mailPasswordSet: boolean;
     textbeeKeySet: boolean;
     textbeeWebhookSet: boolean;
+    twilioTokenSet: boolean;
+    vonageSecretSet: boolean;
     whatsappVerifyTokenSet: boolean;
+    whatsappVerifyToken: string | null;
     whatsappAppSecretSet: boolean;
     facebookVerifyTokenSet: boolean;
+    facebookVerifyToken: string | null;
     facebookAppSecretSet: boolean;
     instagramVerifyTokenSet: boolean;
+    instagramVerifyToken: string | null;
     instagramAppSecretSet: boolean;
     twitterClientSecretSet: boolean;
     stripeSecretSet: boolean;
@@ -200,6 +211,12 @@ const form = useForm({
     mail_from_name: props.settings.mail_from_name,
     mail_from_address: props.settings.mail_from_address,
     sms_enabled: Boolean(props.settings.sms_enabled),
+    sms_provider: props.settings.sms_provider ?? 'textbee',
+    sms_from: props.settings.sms_from ?? '',
+    twilio_account_sid: props.settings.twilio_account_sid ?? '',
+    twilio_auth_token: '',
+    vonage_api_key: props.settings.vonage_api_key ?? '',
+    vonage_api_secret: '',
     textbee_api_key: '',
     textbee_device_id: props.settings.textbee_device_id ?? '',
     textbee_webhook_secret: '',
@@ -221,6 +238,27 @@ const form = useForm({
     twitter_client_id: props.settings.twitter_client_id ?? '',
     twitter_client_secret: '',
 });
+
+const copiedToken = ref<string | null>(null);
+
+async function copyVerifyToken(
+    key: string,
+    value: string | null,
+): Promise<void> {
+    if (!value) {
+        return;
+    }
+
+    try {
+        await navigator.clipboard.writeText(value);
+        copiedToken.value = key;
+        window.setTimeout(() => {
+            copiedToken.value = null;
+        }, 2000);
+    } catch {
+        copiedToken.value = null;
+    }
+}
 
 const credentialForm = useForm({
     label: '',
@@ -1649,12 +1687,95 @@ function save(): void {
                                 Send SMS
                             </span>
                             <span class="block text-sm text-muted-foreground">
-                                Allow restaurants to text guests about order and
-                                reservation updates through TextBee.
+                                Allow pages to send order, reservation and
+                                campaign texts through the selected provider.
                             </span>
                         </span>
                     </label>
                     <InputError :message="form.errors.sms_enabled" />
+
+                    <div class="grid gap-2">
+                        <Label for="sms_provider">Provider</Label>
+                        <select
+                            id="sms_provider"
+                            v-model="form.sms_provider"
+                            class="w-full rounded-md border bg-background p-2 text-sm"
+                        >
+                            <option value="textbee">TextBee</option>
+                            <option value="twilio">Twilio</option>
+                            <option value="vonage">Vonage</option>
+                        </select>
+                        <p class="text-sm text-muted-foreground">
+                            Every text — notifications and campaigns — uses
+                            this provider.
+                        </p>
+                        <InputError :message="form.errors.sms_provider" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="sms_from">Sender number or ID</Label>
+                        <Input
+                            id="sms_from"
+                            v-model="form.sms_from"
+                            placeholder="+15551234567"
+                        />
+                        <p class="text-sm text-muted-foreground">
+                            Twilio phone number or the Vonage sender ID. TextBee
+                            uses its own Android device.
+                        </p>
+                        <InputError :message="form.errors.sms_from" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="twilio_account_sid">Twilio account SID</Label>
+                        <Input
+                            id="twilio_account_sid"
+                            v-model="form.twilio_account_sid"
+                            placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                        />
+                        <InputError :message="form.errors.twilio_account_sid" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="twilio_auth_token">Twilio auth token</Label>
+                        <Input
+                            id="twilio_auth_token"
+                            v-model="form.twilio_auth_token"
+                            type="password"
+                            autocomplete="new-password"
+                            :placeholder="
+                                props.twilioTokenSet
+                                    ? 'A token is saved — leave blank to keep it'
+                                    : 'Twilio auth token'
+                            "
+                        />
+                        <InputError :message="form.errors.twilio_auth_token" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="vonage_api_key">Vonage API key</Label>
+                        <Input
+                            id="vonage_api_key"
+                            v-model="form.vonage_api_key"
+                        />
+                        <InputError :message="form.errors.vonage_api_key" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="vonage_api_secret">Vonage API secret</Label>
+                        <Input
+                            id="vonage_api_secret"
+                            v-model="form.vonage_api_secret"
+                            type="password"
+                            autocomplete="new-password"
+                            :placeholder="
+                                props.vonageSecretSet
+                                    ? 'A secret is saved — leave blank to keep it'
+                                    : 'Vonage API secret'
+                            "
+                        />
+                        <InputError :message="form.errors.vonage_api_secret" />
+                    </div>
 
                     <div class="grid gap-2">
                         <Label for="textbee_api_key">TextBee API key</Label>
@@ -1802,6 +1923,40 @@ function save(): void {
                             Paste the same value in Meta when subscribing to
                             <code class="text-xs">/webhooks/whatsapp</code>.
                         </p>
+                        <div
+                            v-if="props.whatsappVerifyToken"
+                            class="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-2"
+                        >
+                            <span class="text-xs text-muted-foreground">
+                                Saved token — paste this exact value into Meta:
+                            </span>
+                            <code class="text-xs break-all">{{
+                                props.whatsappVerifyToken
+                            }}</code>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                class="ms-auto"
+                                @click="
+                                    copyVerifyToken(
+                                        'whatsapp',
+                                        props.whatsappVerifyToken,
+                                    )
+                                "
+                            >
+                                <Check
+                                    v-if="copiedToken === 'whatsapp'"
+                                    class="size-3.5"
+                                />
+                                <Copy v-else class="size-3.5" />
+                                {{
+                                    copiedToken === 'whatsapp'
+                                        ? 'Copied'
+                                        : 'Copy'
+                                }}
+                            </Button>
+                        </div>
                         <InputError
                             :message="form.errors.whatsapp_verify_token"
                         />
@@ -1911,6 +2066,40 @@ function save(): void {
                             Paste the same value in Meta when subscribing to
                             <code class="text-xs">/webhooks/facebook</code>.
                         </p>
+                        <div
+                            v-if="props.facebookVerifyToken"
+                            class="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-2"
+                        >
+                            <span class="text-xs text-muted-foreground">
+                                Saved token — paste this exact value into Meta:
+                            </span>
+                            <code class="text-xs break-all">{{
+                                props.facebookVerifyToken
+                            }}</code>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                class="ms-auto"
+                                @click="
+                                    copyVerifyToken(
+                                        'facebook',
+                                        props.facebookVerifyToken,
+                                    )
+                                "
+                            >
+                                <Check
+                                    v-if="copiedToken === 'facebook'"
+                                    class="size-3.5"
+                                />
+                                <Copy v-else class="size-3.5" />
+                                {{
+                                    copiedToken === 'facebook'
+                                        ? 'Copied'
+                                        : 'Copy'
+                                }}
+                            </Button>
+                        </div>
                         <InputError
                             :message="form.errors.facebook_verify_token"
                         />
@@ -2005,6 +2194,40 @@ function save(): void {
                             Paste the same value in Meta when subscribing to
                             <code class="text-xs">/webhooks/instagram</code>.
                         </p>
+                        <div
+                            v-if="props.instagramVerifyToken"
+                            class="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-2"
+                        >
+                            <span class="text-xs text-muted-foreground">
+                                Saved token — paste this exact value into Meta:
+                            </span>
+                            <code class="text-xs break-all">{{
+                                props.instagramVerifyToken
+                            }}</code>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                class="ms-auto"
+                                @click="
+                                    copyVerifyToken(
+                                        'instagram',
+                                        props.instagramVerifyToken,
+                                    )
+                                "
+                            >
+                                <Check
+                                    v-if="copiedToken === 'instagram'"
+                                    class="size-3.5"
+                                />
+                                <Copy v-else class="size-3.5" />
+                                {{
+                                    copiedToken === 'instagram'
+                                        ? 'Copied'
+                                        : 'Copy'
+                                }}
+                            </Button>
+                        </div>
                         <InputError
                             :message="form.errors.instagram_verify_token"
                         />

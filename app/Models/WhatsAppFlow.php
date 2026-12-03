@@ -33,6 +33,16 @@ class WhatsAppFlow extends Model
 
     public const STEP_CONDITION = 'condition';
 
+    public const STEP_ASSIGN = 'assign';
+
+    public const STEP_WEBHOOK = 'webhook';
+
+    public const STEP_SUBFLOW = 'subflow';
+
+    public const STEP_FORM = 'form';
+
+    public const STEP_APPOINTMENT = 'appointment';
+
     public const TRIGGER_KEYWORD = 'keyword';
 
     public const TRIGGER_NEW_CONTACT = 'new_contact';
@@ -48,7 +58,17 @@ class WhatsAppFlow extends Model
      *
      * @var list<string>
      */
-    public const STEP_TYPES = [self::STEP_MESSAGE, self::STEP_DELAY, self::STEP_TAG, self::STEP_CONDITION];
+    public const STEP_TYPES = [
+        self::STEP_MESSAGE,
+        self::STEP_DELAY,
+        self::STEP_TAG,
+        self::STEP_CONDITION,
+        self::STEP_ASSIGN,
+        self::STEP_WEBHOOK,
+        self::STEP_SUBFLOW,
+        self::STEP_FORM,
+        self::STEP_APPOINTMENT,
+    ];
 
     /**
      * The ways a flow can start.
@@ -89,6 +109,14 @@ class WhatsAppFlow extends Model
     public function sessions(): HasMany
     {
         return $this->hasMany(WhatsAppFlowSession::class, 'whatsapp_flow_id');
+    }
+
+    /**
+     * Whether a node type pauses the run until something outside it happens.
+     */
+    public static function isWaitingType(string $type): bool
+    {
+        return $type === self::STEP_FORM;
     }
 
     /**

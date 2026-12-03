@@ -36,7 +36,7 @@ class WhatsAppClient
                 'preview_url' => true,
                 'body' => $body,
             ],
-        ], $body, null, $contactName);
+        ], $body, null, $contactName, 'text');
     }
 
     /**
@@ -50,17 +50,17 @@ class WhatsAppClient
         ?string $caption = null,
         ?string $contactName = null,
     ): ?WhatsAppMessage {
-        $type = in_array($type, ['image', 'document', 'video'], true) ? $type : 'image';
+        $type = in_array($type, ['image', 'document', 'video', 'audio'], true) ? $type : 'image';
 
         $payload = [
             'type' => $type,
             $type => array_filter([
                 'link' => $url,
-                'caption' => $caption,
+                'caption' => $type === 'audio' ? null : $caption,
             ], fn (mixed $value): bool => $value !== null && $value !== ''),
         ];
 
-        return $this->send($profile, $phone, $payload, $caption, null, $contactName);
+        return $this->send($profile, $phone, $payload, $caption, null, $contactName, $type);
     }
 
     /**
@@ -94,7 +94,55 @@ class WhatsAppClient
             ]];
         }
 
-        return $this->send($profile, $phone, $payload, null, $template, $contactName);
+        return $this->send($profile, $phone, $payload, null, $template, $contactName, 'template');
+    }
+
+    /**
+     * Download an inbound attachment through the Graph API.
+     *
+     * @return array{mime: string, body: string}|null
+     */
+    public function mediaContents(User $account, string $mediaId): ?array
+    {
+        if (! $this->isConfigured($account) || $mediaId === '') {
+            return null;
+        }
+
+        try {
+            $media = Http::withToken((string) $account->whatsapp_access_token)
+                ->acceptJson()
+                ->timeout(20)
+                ->get($this->baseUrl().'/'.rawurlencode($mediaId));
+
+            if (! $media->successful()) {
+                return null;
+            }
+
+            $url = (string) $media->json('url');
+
+            if ($url === '') {
+                return null;
+            }
+
+            $file = Http::withToken((string) $account->whatsapp_access_token)
+                ->timeout(30)
+                ->get($url);
+
+            if (! $file->successful()) {
+                return null;
+            }
+
+            $mime = (string) ($media->json('mime_type') ?: $file->header('Content-Type'));
+
+            return [
+                'mime' => $mime !== '' ? $mime : 'application/octet-stream',
+                'body' => $file->body(),
+            ];
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return null;
+        }
     }
 
     /**
@@ -187,6 +235,7 @@ class WhatsAppClient
         ?string $body,
         ?string $templateName,
         ?string $contactName,
+        ?string $messageType = null,
     ): ?WhatsAppMessage {
         $account = $profile->user;
 
@@ -212,7 +261,7 @@ class WhatsAppClient
             'contact_handle' => $recipient,
             'contact_name' => $contactName,
             'direction' => 'outbound',
-            'message_type' => $templateName !== null ? 'template' : 'text',
+            'message_type' => $messageType ?? ($templateName !== null ? 'template' : 'text'),
             'body' => $body,
             'template_name' => $templateName,
             'status' => 'queued',

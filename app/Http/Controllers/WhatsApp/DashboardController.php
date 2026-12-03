@@ -18,14 +18,19 @@ use App\Models\WhatsAppConversationNote;
 use App\Models\WhatsAppDeal;
 use App\Models\WhatsAppDealTask;
 use App\Models\WhatsAppFlow;
+use App\Models\WhatsAppFlowEvent;
+use App\Models\WhatsAppFlowSession;
 use App\Models\WhatsAppMessage;
 use App\Models\WhatsAppSavedReply;
 use App\Models\WhatsAppTag;
 use App\Models\WhatsAppTemplate;
 use App\Services\Ai\AiAssistant;
 use App\Services\WhatsAppEmbeddedSignup;
+use App\Services\WhatsAppFlowRunner;
 use App\Services\WhatsAppSendingBudget;
+use App\Support\WhatsAppMessageReport;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -52,6 +57,13 @@ class DashboardController extends Controller
         $conversationRows = $profile->whatsappConversations()
             ->with(['assignee', 'tags', 'notes.author'])
             ->get();
+        $lastInboundByThread = $profile->whatsappMessages()
+            ->where('direction', 'inbound')
+            ->selectRaw('channel, contact_phone, MAX(created_at) as last_at')
+            ->groupBy('channel', 'contact_phone')
+            ->get()
+            ->keyBy(fn (WhatsAppMessage $row): string => ($row->channel ?: InboxChannel::Whatsapp->value).':'.$row->contact_phone);
+        $deliveryReport = app(WhatsAppMessageReport::class);
         $team = $profile->members()->get(['users.id', 'users.name'])
             ->push($account)
             ->push($profile->user)
@@ -68,6 +80,17 @@ class DashboardController extends Controller
             ->groupBy('whatsapp_flows.id', 'whatsapp_flow_sessions.status')
             ->get()
             ->groupBy('flow_id');
+        $flowRuns = WhatsAppFlowSession::query()
+            ->where('profile_id', $profile->id)
+            ->with(['flow', 'events' => fn ($query) => $query->latest('id')->limit(12)])
+            ->latest('updated_at')
+            ->limit(15)
+            ->get();
+        $staleSessions = WhatsAppFlowSession::query()
+            ->where('profile_id', $profile->id)
+            ->whereIn('status', [WhatsAppFlowSession::STATUS_ACTIVE, WhatsAppFlowSession::STATUS_WAITING])
+            ->where('updated_at', '<', now()->subDays(WhatsAppFlowRunner::STALE_DAYS))
+            ->count();
         $deals = $profile->whatsappDeals()->with(['owner', 'tasks'])->limit(100)->get();
         $apiKeys = $profile->whatsappApiKeys()->limit(20)->get();
 
@@ -112,6 +135,9 @@ class DashboardController extends Controller
                 'order_updates' => $account->whatsapp_order_updates,
                 'reservation_updates' => $account->whatsapp_reservation_updates,
                 'webhook_url' => route('webhooks.whatsapp'),
+                'verify_token' => filled(setting('whatsapp_verify_token'))
+                    ? (string) setting('whatsapp_verify_token')
+                    : null,
                 'api_version' => (string) (setting('whatsapp_api_version') ?: 'v21.0'),
                 'embedded_signup' => [
                     'available' => app(WhatsAppEmbeddedSignup::class)->isConfigured(),
@@ -215,40 +241,53 @@ class DashboardController extends Controller
                     'created_at' => $contact->created_at?->toDateString(),
                 ])
                 ->all(),
+            'accountUserId' => $account->id,
             'conversations' => $conversationRows
-                ->map(fn (WhatsAppConversation $conversation): array => [
-                    'id' => $conversation->id,
-                    'channel' => $conversation->channel ?: InboxChannel::Whatsapp->value,
-                    'handle' => $conversation->contact_handle ?: $conversation->contact_phone,
-                    'phone' => $conversation->contact_phone,
-                    'name' => $conversation->contact_name,
-                    'status' => $conversation->status,
-                    'priority' => $conversation->priority,
-                    'assigned_to' => $conversation->assigned_to,
-                    'assignee_name' => $conversation->assignee?->name,
-                    'is_archived' => $conversation->is_archived,
-                    'is_pinned' => $conversation->is_pinned,
-                    'unread_count' => $conversation->unread_count,
-                    'snoozed_until' => $conversation->snoozed_until?->toDayDateTimeString(),
-                    'last_message_at' => $conversation->last_message_at?->toDayDateTimeString(),
-                    'tag_ids' => $conversation->tags->pluck('id')->values()->all(),
-                    'tags' => $conversation->tags
-                        ->map(fn (WhatsAppTag $tag): array => [
-                            'id' => $tag->id,
-                            'name' => $tag->name,
-                        ])
-                        ->values()
-                        ->all(),
-                    'notes' => $conversation->notes
-                        ->map(fn (WhatsAppConversationNote $note): array => [
-                            'id' => $note->id,
-                            'body' => $note->body,
-                            'author' => $note->author?->name,
-                            'created_human' => $note->created_at?->diffForHumans(),
-                        ])
-                        ->values()
-                        ->all(),
-                ])
+                ->map(function (WhatsAppConversation $conversation) use ($lastInboundByThread): array {
+                    $thread = $conversation->channel ?: InboxChannel::Whatsapp->value;
+                    $lastInboundAt = $lastInboundByThread->get($thread.':'.$conversation->contact_phone)?->last_at;
+                    $windowOpen = $lastInboundAt !== null
+                        && Carbon::parse($lastInboundAt)->greaterThan(now()->subDay());
+
+                    return [
+                        'id' => $conversation->id,
+                        'channel' => $thread,
+                        'handle' => $conversation->contact_handle ?: $conversation->contact_phone,
+                        'phone' => $conversation->contact_phone,
+                        'name' => $conversation->contact_name,
+                        'status' => $conversation->status,
+                        'priority' => $conversation->priority,
+                        'assigned_to' => $conversation->assigned_to,
+                        'assignee_name' => $conversation->assignee?->name,
+                        'is_archived' => $conversation->is_archived,
+                        'is_pinned' => $conversation->is_pinned,
+                        'is_snoozed' => (bool) $conversation->snoozed_until?->isFuture(),
+                        'unread_count' => $conversation->unread_count,
+                        'snoozed_until' => $conversation->snoozed_until?->toDayDateTimeString(),
+                        'last_message_at' => $conversation->last_message_at?->toDayDateTimeString(),
+                        'last_inbound_human' => $lastInboundAt !== null ? Carbon::parse($lastInboundAt)->diffForHumans() : null,
+                        'window_open' => $windowOpen,
+                        'window_expires_at' => $windowOpen ? Carbon::parse($lastInboundAt)->addDay()->diffForHumans() : null,
+                        'tag_ids' => $conversation->tags->pluck('id')->values()->all(),
+                        'tags' => $conversation->tags
+                            ->map(fn (WhatsAppTag $tag): array => [
+                                'id' => $tag->id,
+                                'name' => $tag->name,
+                                'color' => $tag->color,
+                            ])
+                            ->values()
+                            ->all(),
+                        'notes' => $conversation->notes
+                            ->map(fn (WhatsAppConversationNote $note): array => [
+                                'id' => $note->id,
+                                'body' => $note->body,
+                                'author' => $note->author?->name,
+                                'created_human' => $note->created_at?->diffForHumans(),
+                            ])
+                            ->values()
+                            ->all(),
+                    ];
+                })
                 ->values()
                 ->all(),
             'channels' => collect(InboxChannel::cases())
@@ -295,6 +334,33 @@ class DashboardController extends Controller
                 ])
                 ->values()
                 ->all(),
+            'flowRuns' => $flowRuns
+                ->map(fn (WhatsAppFlowSession $session): array => [
+                    'id' => $session->id,
+                    'flow' => $session->flow?->name ?? __('Deleted flow'),
+                    'contact' => $session->contact_phone,
+                    'name' => data_get($session->context, 'name'),
+                    'status' => $session->status,
+                    'current_node' => $session->current_node,
+                    'current_step' => $session->current_step,
+                    'last_error' => $session->last_error,
+                    'updated_human' => $session->updated_at?->diffForHumans(),
+                    'events' => $session->events
+                        ->map(fn (WhatsAppFlowEvent $event): array => [
+                            'id' => $event->id,
+                            'node_id' => $event->node_id,
+                            'node_type' => $event->node_type,
+                            'status' => $event->status,
+                            'detail' => $event->detail,
+                            'duration_ms' => $event->duration_ms,
+                            'created_human' => $event->created_at?->diffForHumans(),
+                        ])
+                        ->values()
+                        ->all(),
+                ])
+                ->values()
+                ->all(),
+            'staleSessions' => $staleSessions,
             'deals' => $deals
                 ->map(fn (WhatsAppDeal $deal): array => [
                     'id' => $deal->id,
@@ -344,6 +410,7 @@ class DashboardController extends Controller
                 ->map(fn (WhatsAppTag $tag): array => [
                     'id' => $tag->id,
                     'name' => $tag->name,
+                    'color' => $tag->color,
                 ])
                 ->values()
                 ->all(),
@@ -369,6 +436,11 @@ class DashboardController extends Controller
                     'status' => $message->status,
                     'is_starred' => (bool) $message->is_starred,
                     'error' => $message->error,
+                    'media_kind' => $message->mediaKind(),
+                    'media_url' => $message->direction === 'inbound' && $message->mediaId() !== null
+                        ? route('whatsapp.messages.media', $message)
+                        : null,
+                    'delivery' => $deliveryReport->for($message),
                     'ai' => (bool) data_get($message->meta, 'ai_generated', false),
                     'created_at' => $message->created_at?->toDayDateTimeString(),
                     'created_human' => $message->created_at?->diffForHumans(),

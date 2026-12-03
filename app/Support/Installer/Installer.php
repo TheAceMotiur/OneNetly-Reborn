@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use PDO;
 use PDOException;
@@ -227,13 +228,19 @@ final class Installer
 
         $this->bootstrapApplication();
 
-        $user = User::query()->where('email', $email)->first();
+        // Update mode signs in before migrations run, so the users table can
+        // still be missing columns this release adds (soft deletes, for one).
+        // Reading the row without Eloquent keeps the model's scopes out of the
+        // query and only touches the credentials that always exist.
+        $account = DB::connection()->table('users')
+            ->where('email', $email)
+            ->first(['id', 'password', 'is_admin']);
 
-        if (! $user instanceof User || $user->is_admin !== true) {
+        if ($account === null || (int) ($account->is_admin ?? 0) !== 1) {
             return false;
         }
 
-        return Hash::check($password, (string) $user->getAuthPassword());
+        return Hash::check($password, (string) ($account->password ?? ''));
     }
 
     /**

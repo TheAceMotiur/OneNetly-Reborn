@@ -43,6 +43,7 @@ type Connection = {
     order_updates: boolean;
     reservation_updates: boolean;
     webhook_url: string;
+    verify_token: string | null;
     api_version: string;
     embedded_signup: {
         available: boolean;
@@ -79,6 +80,7 @@ type Campaign = {
 type Tag = {
     id: number;
     name: string;
+    color: string | null;
 };
 
 type ConversationNote = {
@@ -102,7 +104,11 @@ type Conversation = {
     is_pinned: boolean;
     unread_count: number;
     snoozed_until: string | null;
+    is_snoozed: boolean;
     last_message_at: string | null;
+    last_inbound_human: string | null;
+    window_open: boolean;
+    window_expires_at: string | null;
     tag_ids: number[];
     tags: Tag[];
     notes: ConversationNote[];
@@ -137,7 +143,16 @@ type MessageTemplate = {
 
 type FlowStep = {
     id: string;
-    type: 'message' | 'delay' | 'tag' | 'condition';
+    type:
+        | 'message'
+        | 'delay'
+        | 'tag'
+        | 'condition'
+        | 'assign'
+        | 'webhook'
+        | 'subflow'
+        | 'form'
+        | 'appointment';
     body?: string;
     minutes?: number;
     name?: string;
@@ -145,6 +160,10 @@ type FlowStep = {
     value?: string;
     when_matched?: string;
     when_not?: string;
+    variable?: string;
+    url?: string;
+    payload?: string;
+    flow_id?: number;
 };
 
 type Flow = {
@@ -156,6 +175,29 @@ type Flow = {
     steps: FlowStep[];
     is_active: boolean;
     sessions: Record<string, number>;
+};
+
+type FlowRunEvent = {
+    id: number;
+    node_id: string | null;
+    node_type: string;
+    status: string;
+    detail: string | null;
+    duration_ms: number;
+    created_human: string | null;
+};
+
+type FlowRun = {
+    id: number;
+    flow: string;
+    contact: string;
+    name: string | null;
+    status: string;
+    current_node: string | null;
+    current_step: number;
+    last_error: string | null;
+    updated_human: string | null;
+    events: FlowRunEvent[];
 };
 
 type DealTask = {
@@ -205,6 +247,15 @@ type Message = {
     status: string;
     is_starred: boolean;
     error: string | null;
+    media_kind: string | null;
+    media_url: string | null;
+    delivery: {
+        accepted: string | null;
+        code: string | null;
+        hint: string | null;
+        waiting: boolean;
+        statuses: { status: string; at: string | null }[];
+    };
     ai: boolean;
     created_at: string | null;
     created_human: string | null;
@@ -235,6 +286,7 @@ type KeywordRule = {
 
 const props = defineProps<{
     profile: { username: string; name: string };
+    accountUserId: number;
     connection: Connection;
     automations: Automation[];
     campaigns: Campaign[];
@@ -247,6 +299,8 @@ const props = defineProps<{
     savedReplies: SavedReply[];
     templates: MessageTemplate[];
     flows: Flow[];
+    flowRuns: FlowRun[];
+    staleSessions: number;
     deals: Deal[];
     apiKeys: {
         id: number;
@@ -320,6 +374,7 @@ const tabs = [
 
 const activeTab = ref('overview');
 const copied = ref(false);
+const copiedVerifyToken = ref(false);
 
 function path(suffix: string): string {
     return `/whatsapp${suffix}`;
@@ -408,6 +463,10 @@ function saveFlow(): void {
         preserveScroll: true,
         onSuccess: () => cancelFlowEdit(),
     });
+}
+
+function flowName(id: number | undefined): string {
+    return props.flows.find((flow) => flow.id === id)?.name ?? 'a deleted flow';
 }
 
 function flowTargetLabel(flow: Flow, target: string | undefined): string {
@@ -537,6 +596,16 @@ function copyWebhook(): void {
     navigator.clipboard?.writeText(props.connection.webhook_url);
     copied.value = true;
     window.setTimeout(() => (copied.value = false), 2000);
+}
+
+function copyVerifyToken(): void {
+    if (!props.connection.verify_token) {
+        return;
+    }
+
+    navigator.clipboard?.writeText(props.connection.verify_token);
+    copiedVerifyToken.value = true;
+    window.setTimeout(() => (copiedVerifyToken.value = false), 2000);
 }
 
 const connected = computed(
@@ -922,27 +991,62 @@ const threads = computed(() => {
 });
 
 const inboxSearch = ref('');
-const inboxFilter = ref<'active' | 'archived' | 'all'>('active');
-const inboxStatus = ref('all');
 const channelFilter = ref('all');
+type Folder =
+    | 'open'
+    | 'mine'
+    | 'unassigned'
+    | 'resolved'
+    | 'snoozed'
+    | 'archived';
+
+const folderFilter = ref<Folder>('open');
+
+function setFolder(folder: Folder): void {
+    folderFilter.value = folder;
+}
+
+function matchesFolder(thread: Thread, folder: string): boolean {
+    const conversation = thread.conversation;
+
+    if (folder === 'archived') {
+        return Boolean(conversation?.is_archived);
+    }
+
+    if (!conversation || conversation.is_archived) {
+        return false;
+    }
+
+    return (
+        (folder === 'open' && conversation.status === 'open') ||
+        (folder === 'mine' && conversation.assigned_to === props.accountUserId) ||
+        (folder === 'unassigned' && conversation.assigned_to === null) ||
+        (folder === 'resolved' && conversation.status === 'resolved') ||
+        (folder === 'snoozed' && conversation.is_snoozed)
+    );
+}
+
+const folders = computed<{ value: Folder; label: string; count: number }[]>(() => {
+    const entries: { value: Folder; label: string }[] = [
+        { value: 'open', label: 'Open' },
+        { value: 'mine', label: 'Mine' },
+        { value: 'unassigned', label: 'Unassigned' },
+        { value: 'resolved', label: 'Resolved' },
+        { value: 'snoozed', label: 'Snoozed' },
+        { value: 'archived', label: 'Archived' },
+    ];
+
+    return entries.map((folder) => ({
+        ...folder,
+        count: threads.value.filter((thread) =>
+            matchesFolder(thread, folder.value),
+        ).length,
+    }));
+});
 
 const visibleThreads = computed(() =>
     threads.value.filter((thread) => {
-        const conversation = thread.conversation;
-        const archived = Boolean(conversation?.is_archived);
-
-        if (inboxFilter.value === 'active' && archived) {
-            return false;
-        }
-
-        if (inboxFilter.value === 'archived' && !archived) {
-            return false;
-        }
-
-        if (
-            inboxStatus.value !== 'all' &&
-            (conversation?.status ?? 'open') !== inboxStatus.value
-        ) {
+        if (!matchesFolder(thread, folderFilter.value)) {
             return false;
         }
 
@@ -1027,7 +1131,7 @@ function addNote(): void {
     });
 }
 
-const tagForm = useForm({ name: '' });
+const tagForm = useForm({ name: '', color: '#2563eb' });
 
 function createTag(): void {
     tagForm.post(path('/tags'), {
@@ -1076,7 +1180,65 @@ const inboxForm = useForm({
     body: '',
     media_url: '',
     media_type: 'image',
+    template_name: '',
+    language: 'en_US',
+    template_params: [] as string[],
 });
+
+const composerMode = ref<'message' | 'template'>('message');
+
+const approvedTemplates = computed(() =>
+    props.templates.filter(
+        (template) => template.status.toLowerCase() === 'approved',
+    ),
+);
+
+const selectedTemplate = computed(
+    () =>
+        approvedTemplates.value.find(
+            (template) =>
+                template.name === inboxForm.template_name &&
+                template.language === inboxForm.language,
+        ) ??
+        approvedTemplates.value.find(
+            (template) => template.name === inboxForm.template_name,
+        ) ??
+        null,
+);
+
+const windowOpen = computed(
+    () =>
+        inboxForm.channel !== 'whatsapp' ||
+        activeConversation.value?.window_open !== false,
+);
+
+const effectiveComposerMode = computed(() =>
+    inboxForm.channel === 'whatsapp' && !windowOpen.value
+        ? 'template'
+        : composerMode.value,
+);
+
+function selectTemplate(): void {
+    const template = approvedTemplates.value.find(
+        (row) => row.name === inboxForm.template_name,
+    );
+
+    if (template) {
+        inboxForm.language = template.language;
+    }
+
+    const placeholders = template
+        ? (template.body.match(/\{\{\s*\d+\s*\}\}/g)?.length ?? 0)
+        : 0;
+
+    inboxForm.template_params = Array.from(
+        { length: placeholders },
+        (_, index) => inboxForm.template_params[index] ?? '',
+    );
+}
+
+const mediaPanelOpen = ref(false);
+const mediaForm = reactive({ url: '', type: 'image' });
 
 function channelName(value: string): string {
     return (
@@ -1101,6 +1263,10 @@ function switchComposerChannel(): void {
     inboxForm.phone = '';
     inboxForm.name = '';
     inboxForm.media_url = '';
+    inboxForm.template_name = '';
+    inboxForm.template_params = [];
+    composerMode.value = 'message';
+    mediaPanelOpen.value = false;
 }
 
 function openThread(
@@ -1113,6 +1279,10 @@ function openThread(
     inboxForm.phone = handle;
     inboxForm.name = name ?? '';
     inboxForm.body = '';
+    inboxForm.template_name = '';
+    inboxForm.template_params = [];
+    composerMode.value = 'message';
+    mediaPanelOpen.value = false;
 
     const conversation = conversationsByKey.value.get(
         threadKey(channel, handle),
@@ -1127,10 +1297,8 @@ function openThread(
     }
 }
 
-function sendMediaPrompt(): void {
-    const url = window.prompt('Public media URL (image, document or video)');
-
-    if (!url) {
+function sendMedia(): void {
+    if (!mediaForm.url) {
         return;
     }
 
@@ -1141,24 +1309,40 @@ function sendMediaPrompt(): void {
             phone: inboxForm.phone,
             name: inboxForm.name,
             body: inboxForm.body,
-            media_url: url,
-            media_type: 'image',
+            media_url: mediaForm.url,
+            media_type: mediaForm.type,
         },
         {
             preserveScroll: true,
             onSuccess: () => {
                 inboxForm.body = '';
+                mediaForm.url = '';
+                mediaPanelOpen.value = false;
             },
         },
     );
 }
 
 function sendReply(): void {
+    if (
+        effectiveComposerMode.value === 'template' &&
+        !inboxForm.template_name
+    ) {
+        return;
+    }
+
+    if (effectiveComposerMode.value === 'template') {
+        inboxForm.body = '';
+    }
+
     inboxForm.post(path('/inbox'), {
         preserveScroll: true,
         onSuccess: () => {
             inboxForm.body = '';
             inboxForm.media_url = '';
+            inboxForm.template_name = '';
+            inboxForm.template_params = [];
+            composerMode.value = 'message';
         },
     });
 }
@@ -2587,24 +2771,24 @@ const contactImport = reactive({ busy: false });
                             v-model="inboxSearch"
                             placeholder="Search name or number"
                         />
-                        <div class="grid grid-cols-2 gap-2">
-                            <select
-                                v-model="inboxFilter"
-                                class="h-9 w-full rounded-md border border-input bg-transparent px-2 text-xs"
+                        <div class="flex flex-wrap gap-1">
+                            <button
+                                v-for="folder in folders"
+                                :key="folder.value"
+                                type="button"
+                                class="rounded-full border px-2 py-0.5 text-[11px] transition"
+                                :class="
+                                    folderFilter === folder.value
+                                        ? 'border-primary/50 bg-primary/10 text-primary'
+                                        : 'text-muted-foreground hover:bg-muted'
+                                "
+                                @click="setFolder(folder.value)"
                             >
-                                <option value="active">Active</option>
-                                <option value="archived">Archived</option>
-                                <option value="all">All</option>
-                            </select>
-                            <select
-                                v-model="inboxStatus"
-                                class="h-9 w-full rounded-md border border-input bg-transparent px-2 text-xs"
-                            >
-                                <option value="all">Any status</option>
-                                <option value="open">Open</option>
-                                <option value="pending">Pending</option>
-                                <option value="resolved">Resolved</option>
-                            </select>
+                                {{ folder.label }}
+                                <span v-if="folder.count > 0"
+                                    >· {{ folder.count }}</span
+                                >
+                            </button>
                         </div>
                     </div>
                 </CardHeader>
@@ -2678,8 +2862,14 @@ const contactImport = reactive({ busy: false });
                             <span
                                 v-for="tag in thread.conversation?.tags ?? []"
                                 :key="tag.id"
-                                class="rounded-full bg-muted px-1.5 py-0.5 text-[10px]"
+                                class="inline-flex items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-[10px]"
                             >
+                                <span
+                                    class="size-1.5 rounded-full"
+                                    :style="{
+                                        backgroundColor: tag.color || '#94a3b8',
+                                    }"
+                                />
                                 {{ tag.name }}
                             </span>
                             <span
@@ -2705,8 +2895,21 @@ const contactImport = reactive({ busy: false });
                                 }}
                             </CardTitle>
                             <p class="text-sm text-muted-foreground">
-                                {{ channelLabel }} · free-form replies work
-                                within 24 hours of the customer's last message.
+                                {{ channelLabel }} ·
+                                <template v-if="inboxForm.channel !== 'whatsapp'">
+                                    replies are sent immediately.
+                                </template>
+                                <template v-else-if="windowOpen">
+                                    24-hour window open{{
+                                        activeConversation?.window_expires_at
+                                            ? `, closes ${activeConversation.window_expires_at}`
+                                            : ''
+                                    }}.
+                                </template>
+                                <template v-else>
+                                    the 24-hour window is closed — send an
+                                    approved template.
+                                </template>
                             </p>
                         </div>
                         <div
@@ -2802,7 +3005,7 @@ const contactImport = reactive({ busy: false });
                             v-for="tag in props.tags"
                             :key="tag.id"
                             type="button"
-                            class="rounded-full border px-2 py-0.5 text-[11px] transition"
+                            class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition"
                             :class="
                                 activeConversation.tag_ids.includes(tag.id)
                                     ? 'border-primary/50 bg-primary/10 text-primary'
@@ -2810,6 +3013,12 @@ const contactImport = reactive({ busy: false });
                             "
                             @click="toggleTag(tag)"
                         >
+                            <span
+                                class="size-2 rounded-full"
+                                :style="{
+                                    backgroundColor: tag.color || '#94a3b8',
+                                }"
+                            />
                             {{ tag.name }}
                         </button>
                         <div class="flex items-center gap-1">
@@ -2819,6 +3028,18 @@ const contactImport = reactive({ busy: false });
                                 maxlength="40"
                                 placeholder="New tag"
                             />
+                            <select
+                                v-model="tagForm.color"
+                                class="h-7 rounded-md border border-input bg-transparent px-1 text-xs"
+                                aria-label="Label colour"
+                            >
+                                <option value="#2563eb">Blue</option>
+                                <option value="#059669">Green</option>
+                                <option value="#d97706">Amber</option>
+                                <option value="#dc2626">Red</option>
+                                <option value="#7c3aed">Purple</option>
+                                <option value="#0891b2">Teal</option>
+                            </select>
                             <Button
                                 size="sm"
                                 variant="ghost"
@@ -2861,8 +3082,45 @@ const contactImport = reactive({ busy: false });
                                         : 'bg-background'
                                 "
                             >
-                                <p class="whitespace-pre-line">
-                                    {{ message.body || `[${message.type}]` }}
+                                <img
+                                    v-if="
+                                        message.media_url &&
+                                        (message.media_kind === 'image' ||
+                                            message.media_kind === 'sticker')
+                                    "
+                                    :src="message.media_url"
+                                    :alt="message.media_kind"
+                                    class="max-h-64 rounded-md"
+                                />
+                                <audio
+                                    v-else-if="
+                                        message.media_url &&
+                                        message.media_kind === 'audio'
+                                    "
+                                    :src="message.media_url"
+                                    controls
+                                    class="w-56"
+                                />
+                                <a
+                                    v-else-if="message.media_url"
+                                    :href="message.media_url"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="text-xs underline"
+                                >
+                                    Open {{ message.media_kind }}
+                                </a>
+                                <p
+                                    v-if="message.body"
+                                    class="whitespace-pre-line"
+                                >
+                                    {{ message.body }}
+                                </p>
+                                <p
+                                    v-else-if="!message.media_url"
+                                    class="whitespace-pre-line"
+                                >
+                                    {{ `[${message.type}]` }}
                                 </p>
                                 <p
                                     class="text-[11px] opacity-70"
@@ -2880,6 +3138,19 @@ const contactImport = reactive({ busy: false });
                                     </span>
                                     <span v-if="message.ai"> · AI</span>
                                     <span v-if="message.is_starred"> · ★</span>
+                                </p>
+                                <p
+                                    v-if="
+                                        message.direction === 'outbound' &&
+                                        (message.delivery?.hint ||
+                                            message.delivery?.waiting)
+                                    "
+                                    class="max-w-xs text-[10px] leading-snug text-amber-600 dark:text-amber-400"
+                                >
+                                    {{
+                                        message.delivery?.hint ??
+                                        'Sent to Meta — no delivery receipt yet. If it stays like this, check the webhook and app secret in Meta.'
+                                    }}
                                 </p>
                                 <div
                                     class="flex justify-end gap-2 text-[11px] opacity-70"
@@ -2989,7 +3260,127 @@ const contactImport = reactive({ busy: false });
                             </div>
                         </div>
 
-                        <div class="grid gap-2">
+                        <div
+                            v-if="inboxForm.channel === 'whatsapp'"
+                            class="flex flex-wrap items-center gap-1"
+                        >
+                            <button
+                                type="button"
+                                class="rounded-full border px-3 py-1 text-xs transition"
+                                :class="
+                                    effectiveComposerMode === 'message'
+                                        ? 'border-primary/50 bg-primary/10 text-primary'
+                                        : 'text-muted-foreground hover:bg-muted'
+                                "
+                                @click="composerMode = 'message'"
+                            >
+                                Message
+                            </button>
+                            <button
+                                type="button"
+                                class="rounded-full border px-3 py-1 text-xs transition"
+                                :class="
+                                    effectiveComposerMode === 'template'
+                                        ? 'border-primary/50 bg-primary/10 text-primary'
+                                        : 'text-muted-foreground hover:bg-muted'
+                                "
+                                @click="composerMode = 'template'"
+                            >
+                                Template
+                            </button>
+                            <span
+                                class="ml-auto text-[11px]"
+                                :class="
+                                    windowOpen
+                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                        : 'text-amber-600 dark:text-amber-400'
+                                "
+                            >
+                                {{
+                                    windowOpen
+                                        ? '24-hour window open'
+                                        : '24-hour window closed'
+                                }}
+                            </span>
+                        </div>
+
+                        <div
+                            v-if="
+                                inboxForm.channel === 'whatsapp' && !windowOpen
+                            "
+                            class="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300"
+                        >
+                            The customer's last message was
+                            {{ activeConversation?.last_inbound_human || 'too long ago' }}.
+                            WhatsApp only delivers an approved template until
+                            they write to you again.
+                        </div>
+
+                        <div
+                            v-if="
+                                inboxForm.channel === 'whatsapp' &&
+                                effectiveComposerMode === 'template'
+                            "
+                            class="grid gap-2 rounded-md border p-3"
+                        >
+                            <Label for="inbox-template">
+                                Approved template
+                            </Label>
+                            <select
+                                id="inbox-template"
+                                v-model="inboxForm.template_name"
+                                class="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm"
+                                @change="selectTemplate"
+                            >
+                                <option value="">Choose a template</option>
+                                <option
+                                    v-for="template in approvedTemplates"
+                                    :key="template.id"
+                                    :value="template.name"
+                                >
+                                    {{ template.name }} ·
+                                    {{ template.language }}
+                                </option>
+                            </select>
+                            <InputError
+                                :message="inboxForm.errors.template_name"
+                            />
+                            <p
+                                v-if="approvedTemplates.length === 0"
+                                class="text-xs text-muted-foreground"
+                            >
+                                No approved templates yet. Sync them from the
+                                Templates tab first.
+                            </p>
+                            <div class="grid gap-2 sm:grid-cols-2">
+                                <Input
+                                    v-model="inboxForm.language"
+                                    maxlength="10"
+                                    placeholder="Language code"
+                                />
+                                <input
+                                    v-for="(param, index) in inboxForm
+                                        .template_params"
+                                    :key="index"
+                                    v-model="inboxForm.template_params[index]"
+                                    type="text"
+                                    maxlength="1024"
+                                    class="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm"
+                                    :placeholder="'Variable ' + (index + 1)"
+                                />
+                            </div>
+                            <p
+                                v-if="selectedTemplate"
+                                class="whitespace-pre-line rounded bg-muted/40 p-2 text-xs"
+                            >
+                                {{ selectedTemplate.body }}
+                            </p>
+                        </div>
+
+                        <div
+                            v-if="effectiveComposerMode === 'message'"
+                            class="grid gap-2"
+                        >
                             <Label for="inbox-body">Message</Label>
                             <textarea
                                 id="inbox-body"
@@ -3009,20 +3400,67 @@ const contactImport = reactive({ busy: false });
                             />
                         </div>
 
-                        <div class="flex flex-wrap gap-2">
-                        <Button
-                            v-if="inboxForm.channel === 'whatsapp'"
-                            type="button"
-                            variant="outline"
-                            @click="sendMediaPrompt"
+                        <div
+                            v-if="mediaPanelOpen"
+                            class="grid gap-2 rounded-md border p-3 sm:grid-cols-[1fr_140px_auto]"
                         >
-                            <Plus class="size-4" />
-                            Attach media
-                        </Button>
-                        <Button type="submit" :disabled="inboxForm.processing">
-                            <Send class="size-4" />
-                            {{ inboxForm.processing ? 'Sending…' : 'Send message' }}
-                        </Button>
+                            <Input
+                                v-model="mediaForm.url"
+                                placeholder="Paste a public file link"
+                            />
+                            <select
+                                v-model="mediaForm.type"
+                                class="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm"
+                                aria-label="Media type"
+                            >
+                                <option value="image">Image</option>
+                                <option value="document">Document</option>
+                                <option value="video">Video</option>
+                                <option value="audio">Audio</option>
+                            </select>
+                            <Button
+                                type="button"
+                                size="sm"
+                                :disabled="!mediaForm.url"
+                                @click="sendMedia"
+                            >
+                                Send file
+                            </Button>
+                            <p
+                                class="text-xs text-muted-foreground sm:col-span-3"
+                            >
+                                WhatsApp downloads the file from this public
+                                link. Your message text becomes the caption.
+                            </p>
+                        </div>
+
+                        <div class="flex flex-wrap gap-2">
+                            <Button
+                                v-if="inboxForm.channel === 'whatsapp'"
+                                type="button"
+                                variant="outline"
+                                @click="mediaPanelOpen = !mediaPanelOpen"
+                            >
+                                <Plus class="size-4" />
+                                {{ mediaPanelOpen ? 'Hide media' : 'Attach media' }}
+                            </Button>
+                            <Button
+                                type="submit"
+                                :disabled="
+                                    inboxForm.processing ||
+                                    (effectiveComposerMode === 'template' &&
+                                        !inboxForm.template_name)
+                                "
+                            >
+                                <Send class="size-4" />
+                                {{
+                                    inboxForm.processing
+                                        ? 'Sending…'
+                                        : effectiveComposerMode === 'template'
+                                          ? 'Send template'
+                                          : 'Send message'
+                                }}
+                            </Button>
                         </div>
                     </form>
 
@@ -3299,7 +3737,10 @@ const contactImport = reactive({ busy: false });
 
                         <div class="space-y-3">
                             <Label>Steps</Label>
-                            <FlowBuilder v-model:steps="flowForm.steps" />
+                            <FlowBuilder
+                                v-model:steps="flowForm.steps"
+                                :flows="props.flows"
+                            />
                             <InputError :message="flowForm.errors.steps" />
                         </div>
 
@@ -3356,7 +3797,12 @@ const contactImport = reactive({ busy: false });
                                 <template v-else-if="step.type === 'condition'">
                                     If {{ step.field === 'tag' ? 'the contact has tag' : 'the message contains' }} "{{ step.value }}", go to {{ flowTargetLabel(flow, step.when_matched) }}; otherwise {{ flowTargetLabel(flow, step.when_not) }}
                                 </template>
-                                <template v-else>Tag contact "{{ step.name }}"</template>
+                                <template v-else-if="step.type === 'tag'">Tag contact "{{ step.name }}"</template>
+                                <template v-else-if="step.type === 'assign'">Set {{ step.variable }} to "{{ step.value }}"</template>
+                                <template v-else-if="step.type === 'webhook'">Post to {{ step.url }}</template>
+                                <template v-else-if="step.type === 'subflow'">Start flow "{{ flowName(step.flow_id) }}"</template>
+                                <template v-else-if="step.type === 'form'">Ask "{{ step.body }}" and save the answer in {{ step.variable }}</template>
+                                <template v-else>Booking request (tag "{{ step.name || 'appointment' }}")</template>
                             </li>
                         </ol>
                         <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
@@ -3377,6 +3823,86 @@ const contactImport = reactive({ busy: false });
                             </Button>
                         </div>
                     </div>
+                </CardContent>
+            </Card>
+
+            <Card class="lg:col-span-2">
+                <CardHeader>
+                    <CardTitle class="text-base">Recent runs</CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        Every node a conversation executed, newest first. Runs
+                        left idle for a week are stopped automatically.
+                    </p>
+                    <p
+                        v-if="props.staleSessions > 0"
+                        class="text-sm text-amber-600"
+                    >
+                        {{ props.staleSessions }} run(s) have been idle for
+                        over a week and will be cleaned up by the scheduler.
+                    </p>
+                </CardHeader>
+                <CardContent class="space-y-3">
+                    <p
+                        v-if="props.flowRuns.length === 0"
+                        class="text-sm text-muted-foreground"
+                    >
+                        No runs yet. A run appears here when a contact matches
+                        a flow's trigger.
+                    </p>
+
+                    <details
+                        v-for="run in props.flowRuns"
+                        :key="run.id"
+                        class="rounded-lg border p-3"
+                    >
+                        <summary class="cursor-pointer">
+                            <span class="text-sm font-medium">
+                                {{ run.flow }}
+                            </span>
+                            <span class="text-xs text-muted-foreground">
+                                · {{ run.name || run.contact }} ·
+                                {{ run.updated_human }} · {{ run.status }}
+                            </span>
+                        </summary>
+
+                        <p
+                            v-if="run.last_error"
+                            class="mt-2 text-sm text-destructive"
+                        >
+                            {{ run.last_error }}
+                        </p>
+
+                        <ul class="mt-2 space-y-1 text-xs text-muted-foreground">
+                            <li
+                                v-for="event in run.events"
+                                :key="event.id"
+                                class="flex flex-wrap items-center gap-2"
+                            >
+                                <span class="rounded-full bg-muted px-2 py-0.5">
+                                    {{ event.node_type }}
+                                </span>
+                                <span
+                                    :class="
+                                        event.status === 'failed'
+                                            ? 'text-destructive'
+                                            : ''
+                                    "
+                                >
+                                    {{ event.status }}
+                                </span>
+                                <span v-if="event.detail">
+                                    {{ event.detail }}
+                                </span>
+                                <span v-if="event.duration_ms">
+                                    {{ event.duration_ms }} ms
+                                </span>
+                                <span>{{ event.created_human }}</span>
+                            </li>
+                            <li v-if="run.events.length === 0">
+                                No node log for this run.
+                            </li>
+                        </ul>
+                    </details>
                 </CardContent>
             </Card>
         </div>
@@ -3853,9 +4379,41 @@ const contactImport = reactive({ busy: false });
                                 {{ copied ? 'Copied' : 'Copy' }}
                             </Button>
                         </div>
+                        <div class="space-y-2">
+                            <p class="text-sm text-muted-foreground">
+                                Verify token — paste this exact value into the
+                                Meta Verify token field:
+                            </p>
+                            <div
+                                v-if="props.connection.verify_token"
+                                class="flex items-center gap-2"
+                            >
+                                <code
+                                    class="min-w-0 flex-1 truncate rounded-md border bg-muted/40 px-3 py-2 text-xs"
+                                >
+                                    {{ props.connection.verify_token }}
+                                </code>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    @click="copyVerifyToken"
+                                >
+                                    {{
+                                        copiedVerifyToken ? 'Copied' : 'Copy'
+                                    }}
+                                </Button>
+                            </div>
+                            <code
+                                v-else
+                                class="block truncate rounded-md border border-dashed bg-muted/20 px-3 py-2 text-xs text-muted-foreground"
+                            >
+                                No verify token saved yet — add one in Admin
+                                → Settings → WhatsApp.
+                            </code>
+                        </div>
                         <p class="text-sm text-muted-foreground">
-                            Verify token and app secret are managed by an
-                            administrator in Admin → Settings → WhatsApp.
+                            The app secret is managed by an administrator in
+                            Admin → Settings → WhatsApp.
                         </p>
                     </CardContent>
                 </Card>

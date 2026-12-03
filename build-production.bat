@@ -44,7 +44,8 @@ robocopy "%ROOT%" "%STAGE%" /E /NFL /NDL /NJH /NJS /NP ^
   /XD "%ROOT%\.git" "%ROOT%\.github" "%ROOT%\.ai" "%ROOT%\node_modules" "%ROOT%\vendor" ^
       "%ROOT%\tests" "%ROOT%\builds" "%ROOT%\storage" "%ROOT%\public\build" "%ROOT%\public\storage" ^
       "%ROOT%\bootstrap\cache" "%ROOT%\bootstrap\ssr" ^
-      "%ROOT%\.vscode" "%ROOT%\.idea" "%ROOT%\.fleet" "%ROOT%\.nova" "%ROOT%\.zed" >nul
+      "%ROOT%\.vscode" "%ROOT%\.idea" "%ROOT%\.fleet" "%ROOT%\.nova" "%ROOT%\.zed" ^
+      "%ROOT%\.cloud-attachments" "%ROOT%\.freebuff" "%ROOT%\WhatsMine project" >nul
 if errorlevel 8 goto :stage_failed
 
 rem  Local-only files that must never reach the server.

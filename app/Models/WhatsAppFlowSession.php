@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -36,6 +37,8 @@ class WhatsAppFlowSession extends Model
 
     public const STATUS_STOPPED = 'stopped';
 
+    public const STATUS_WAITING = 'waiting';
+
     /**
      * The table associated with the model.
      *
@@ -51,6 +54,16 @@ class WhatsAppFlowSession extends Model
     public function flow(): BelongsTo
     {
         return $this->belongsTo(WhatsAppFlow::class, 'whatsapp_flow_id');
+    }
+
+    /**
+     * Every node this run executed, newest first.
+     *
+     * @return HasMany<WhatsAppFlowEvent, $this>
+     */
+    public function events(): HasMany
+    {
+        return $this->hasMany(WhatsAppFlowEvent::class, 'whatsapp_flow_session_id');
     }
 
     /**

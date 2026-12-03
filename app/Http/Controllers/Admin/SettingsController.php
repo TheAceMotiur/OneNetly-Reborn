@@ -33,15 +33,22 @@ class SettingsController extends Controller
         $values['textbee_api_key'] = '';
         $textbeeWebhookSet = filled($values['textbee_webhook_secret'] ?? null);
         $values['textbee_webhook_secret'] = '';
-        $whatsappVerifyTokenSet = filled($values['whatsapp_verify_token'] ?? null);
+        $twilioTokenSet = filled($values['twilio_auth_token'] ?? null);
+        $values['twilio_auth_token'] = '';
+        $vonageSecretSet = filled($values['vonage_api_secret'] ?? null);
+        $values['vonage_api_secret'] = '';
+        $whatsappVerifyToken = (string) ($values['whatsapp_verify_token'] ?? '');
+        $whatsappVerifyTokenSet = filled($whatsappVerifyToken);
         $values['whatsapp_verify_token'] = '';
         $whatsappAppSecretSet = filled($values['whatsapp_app_secret'] ?? null);
         $values['whatsapp_app_secret'] = '';
-        $facebookVerifyTokenSet = filled($values['facebook_verify_token'] ?? null);
+        $facebookVerifyToken = (string) ($values['facebook_verify_token'] ?? '');
+        $facebookVerifyTokenSet = filled($facebookVerifyToken);
         $values['facebook_verify_token'] = '';
         $facebookAppSecretSet = filled($values['facebook_app_secret'] ?? null);
         $values['facebook_app_secret'] = '';
-        $instagramVerifyTokenSet = filled($values['instagram_verify_token'] ?? null);
+        $instagramVerifyToken = (string) ($values['instagram_verify_token'] ?? '');
+        $instagramVerifyTokenSet = filled($instagramVerifyToken);
         $values['instagram_verify_token'] = '';
         $instagramAppSecretSet = filled($values['instagram_app_secret'] ?? null);
         $values['instagram_app_secret'] = '';
@@ -69,11 +76,16 @@ class SettingsController extends Controller
             'mailPasswordSet' => $mailPasswordSet,
             'textbeeKeySet' => $textbeeKeySet,
             'textbeeWebhookSet' => $textbeeWebhookSet,
+            'twilioTokenSet' => $twilioTokenSet,
+            'vonageSecretSet' => $vonageSecretSet,
             'whatsappVerifyTokenSet' => $whatsappVerifyTokenSet,
+            'whatsappVerifyToken' => $whatsappVerifyToken,
             'whatsappAppSecretSet' => $whatsappAppSecretSet,
             'facebookVerifyTokenSet' => $facebookVerifyTokenSet,
+            'facebookVerifyToken' => $facebookVerifyToken,
             'facebookAppSecretSet' => $facebookAppSecretSet,
             'instagramVerifyTokenSet' => $instagramVerifyTokenSet,
+            'instagramVerifyToken' => $instagramVerifyToken,
             'instagramAppSecretSet' => $instagramAppSecretSet,
             'twitterClientSecretSet' => $twitterClientSecretSet,
             'stripeSecretSet' => $stripeSecretSet,
@@ -160,6 +172,14 @@ class SettingsController extends Controller
 
         if (blank($data['textbee_webhook_secret'] ?? null)) {
             unset($data['textbee_webhook_secret']);
+        }
+
+        if (blank($data['twilio_auth_token'] ?? null)) {
+            unset($data['twilio_auth_token']);
+        }
+
+        if (blank($data['vonage_api_secret'] ?? null)) {
+            unset($data['vonage_api_secret']);
         }
 
         if (blank($data['whatsapp_verify_token'] ?? null)) {
